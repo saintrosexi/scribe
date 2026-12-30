@@ -1,0 +1,21 @@
+# Метка вида v0.2.0 → GitHub сам проверяет, собирает и выкладывает SCRIBE-Setup.exe
+name: Релиз
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Тесты и сборка
+        shell: powershell
+        run: .\build.ps1
+      - name: Релиз
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/SCRIBE-Setup.exe --title "SCRIBE ${GITHUB_REF_NAME#v}" --notes "Скачай SCRIBE-Setup.exe и запусти. Windows 10 и 11. Файл не подписан, поэтому Windows может показать предупреждение: «Подробнее», потом «Выполнить в любом случае»."

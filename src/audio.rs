@@ -86,10 +86,13 @@ fn explain(src: Source, e: &cpal::Error) -> String {
     }
 }
 
-/// Список микрофонов: (id, название).
-pub fn mics() -> Vec<(String, String)> {
-    let Ok(list) = cpal::default_host().input_devices() else { return Vec::new() };
-    list.filter_map(|d| Some((d.id().ok()?.to_string(), d.description().ok()?.name().to_string()))).collect()
+/// Микрофоны (id, название) и id основного.
+pub fn mics() -> (Vec<(String, String)>, Option<String>) {
+    let host = cpal::default_host();
+    let id = |d: &cpal::Device| d.id().ok().map(|i| i.to_string());
+    let list = host.input_devices().into_iter().flatten();
+    let list = list.filter_map(|d| Some((id(&d)?, d.description().ok()?.name().to_string()))).collect();
+    (list, host.default_input_device().as_ref().and_then(id))
 }
 
 /// Потоковый ресемплер в 16 кГц: таблица sinc-фильтров, по одному на каждую дробную фазу.

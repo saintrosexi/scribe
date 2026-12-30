@@ -1,5 +1,6 @@
 //! Поток распознавания: владеет моделью, захватом звука и текущей записью.
 use crate::audio::{Capture, RATE, Resampler, Source};
+use crate::lang;
 use crate::store::{Record, Settings, Wav};
 use crate::text::{self, Seg};
 use serde_json::{Value, json};
@@ -19,6 +20,8 @@ pub enum Msg {
     Cancel,
     StartCall,
     StopCall,
+    /// Проверка микрофона: только уровень, без распознавания.
+    Probe(bool),
     Quit,
     Audio { run: u32, track: usize, pcm: Vec<f32> },
 }
@@ -31,17 +34,25 @@ pub enum Out {
     Live(Value),
     /// Готовые реплики созвона: (для окна, для копирования).
     Call(Value, String),
-    Dictated(String),
+    /// Готовый текст; true: микрофон всё время молчал.
+    Dictated(String, bool),
+    /// Уровень при проверке микрофона или почему он не включился.
+    Level(Result<f32, String>),
     Notice(String),
     Quit,
 }
 
-pub fn load_models() -> Result<Models, String> {
+/// Тише этого живой микрофон не бывает: он выключен или это не тот микрофон.
+const SILENCE: f32 = 0.0006;
+/// Номер «записи» для проверки микрофона.
+const PROBE: u32 = u32::MAX;
+
+pub fn load_models(pack: &str) -> Result<Models, String> {
     let unzip = |b: &[u8]| {
         let mut v = Vec::new();
         flate2::read::GzDecoder::new(b).read_to_end(&mut v).map(|_| v).map_err(|e| e.to_string())
     };
-    let asr = unzip(include_bytes!("../models/en-ru-uk.tzf.gz"))?;
+    let asr = if pack == lang::BUILT_IN { unzip(include_bytes!("../models/en-ru-uk.tzf.gz"))? } else { unzip(&lang::read(pack)?)? };
     let vad = unzip(include_bytes!("../models/silero_vad.onnx.gz"))?;
     let mut m = Models::load(Files { asr: &asr, vad: &vad })?;
     // физические ядра: больше потоков здесь не ускоряет
@@ -68,6 +79,7 @@ struct Track {
     got: u64, // отсчётов 16 кГц уже отдано модели
     partial: String,
     level: f32,
+    peak: f32,
     wav: Option<Wav>,
 }
 
@@ -119,7 +131,10 @@ struct Run {
 }
 
 struct Core<F: Fn(Out)> {
-    models: &'static Models,
+    /// Загруженный набор языков. Живёт в куче, пока его не сменит другой, см. `prepare`.
+    models: Option<(&'static str, &'static Models)>,
+    probe: Option<Capture>,
+    level: f32,
     settings: Settings,
     tx: Sender<Msg>,
     out: F,
@@ -129,20 +144,40 @@ struct Core<F: Fn(Out)> {
 
 pub fn spawn(settings: Settings, tx: Sender<Msg>, rx: Receiver<Msg>, out: impl Fn(Out) + Send + 'static) {
     std::thread::spawn(move || {
-        out(Out::Phase("loading"));
-        let models: &'static Models = match load_models() {
-            Ok(m) => Box::leak(Box::new(m)), // живёт до конца программы
-            Err(e) => return out(Out::Notice(format!("Модель не загрузилась: {e}"))),
-        };
-        out(Out::Phase("idle"));
-        Core { models, settings, tx, out, run: None, run_no: 0 }.work(rx);
+        let mut core = Core { models: None, probe: None, level: 0.0, settings, tx, out, run: None, run_no: 0 };
+        if let Err(e) = core.prepare() {
+            (core.out)(Out::Notice(e));
+        }
+        core.work(rx);
     });
 }
 
 impl<F: Fn(Out)> Core<F> {
+    /// Загрузить набор выбранного языка, если сейчас в памяти другой. Во время записи не вызывать.
+    fn prepare(&mut self) -> Result<&'static Models, String> {
+        let pack = lang::pack_of(&self.settings.lang).ok_or("Выбери язык речи в настройках")?;
+        if let Some((p, m)) = self.models
+            && p == pack
+        {
+            return Ok(m);
+        }
+        assert!(self.run.is_none());
+        (self.out)(Out::Phase("loading"));
+        let new = load_models(pack).map_err(|e| format!("Язык не загрузился: {e}"));
+        let new = new.map(|m| &*Box::leak(Box::new(m)));
+        if let Ok(m) = new
+            && let Some((_, old)) = self.models.replace((pack, m))
+        {
+            // SAFETY: создан через Box::leak выше; сессии, которые на него ссылались, жили только внутри `run`, а его нет
+            drop(unsafe { Box::from_raw(old as *const Models as *mut Models) });
+        }
+        (self.out)(Out::Phase("idle"));
+        new
+    }
+
     fn work(mut self, rx: Receiver<Msg>) {
         loop {
-            let msg = if self.run.is_some() {
+            let msg = if self.run.is_some() || self.probe.is_some() {
                 match rx.recv_timeout(Duration::from_millis(40)) {
                     Ok(m) => Some(m),
                     Err(RecvTimeoutError::Timeout) => None,
@@ -155,7 +190,19 @@ impl<F: Fn(Out)> Core<F> {
                 }
             };
             match msg {
-                Some(Msg::Settings(s)) => self.settings = s,
+                Some(Msg::Settings(s)) => {
+                    let mic = s.mic != self.settings.mic;
+                    self.settings = s;
+                    if self.run.is_none()
+                        && let Err(e) = self.prepare()
+                    {
+                        (self.out)(Out::Notice(e));
+                    }
+                    if mic && self.probe.is_some() {
+                        self.probe(true);
+                    }
+                }
+                Some(Msg::Probe(on)) => self.probe(on),
                 Some(Msg::StartDictation) => self.start(false),
                 Some(Msg::StartCall) => self.start(true),
                 Some(Msg::StopDictation) => {
@@ -187,6 +234,10 @@ impl<F: Fn(Out)> Core<F> {
                     }
                     return (self.out)(Out::Quit);
                 }
+                Some(Msg::Audio { run: PROBE, pcm, .. }) if self.probe.is_some() => {
+                    self.level = rms(&pcm).max(self.level * 0.85);
+                    (self.out)(Out::Level(Ok(self.level)));
+                }
                 Some(Msg::Audio { run, track, pcm }) if run == self.run_no => self.audio(track, &pcm),
                 Some(Msg::Audio { .. }) | None => {}
             }
@@ -194,8 +245,19 @@ impl<F: Fn(Out)> Core<F> {
         }
     }
 
-    fn open(&self, src: Source, track: usize) -> Result<Capture, String> {
-        let (tx, run) = (self.tx.clone(), self.run_no);
+    fn probe(&mut self, on: bool) {
+        self.probe = None;
+        self.level = 0.0;
+        if on {
+            match self.open(Source::Mic, 0, PROBE) {
+                Ok(c) => self.probe = Some(c),
+                Err(e) => (self.out)(Out::Level(Err(e))),
+            }
+        }
+    }
+
+    fn open(&self, src: Source, track: usize, run: u32) -> Result<Capture, String> {
+        let tx = self.tx.clone();
         Capture::open(src, &self.settings.mic, move |pcm| {
             let _ = tx.send(Msg::Audio { run, track, pcm });
         })
@@ -222,6 +284,7 @@ impl<F: Fn(Out)> Core<F> {
     }
 
     fn begin(&mut self, call: bool) -> Result<(), String> {
+        let models = self.prepare()?;
         self.run_no += 1;
         let sources: &[Source] = match (call, self.settings.source.as_str()) {
             (true, _) | (_, "both") => &[Source::Mic, Source::Pc],
@@ -231,16 +294,17 @@ impl<F: Fn(Out)> Core<F> {
         let t0 = Instant::now();
         let (mut tracks, mut problems) = (Vec::new(), Vec::new());
         for (i, &src) in sources.iter().enumerate() {
-            let cap = self.open(src, i).map_err(|e| problems.push(e)).ok();
+            let cap = self.open(src, i, self.run_no).map_err(|e| problems.push(e)).ok();
             tracks.push(Track {
                 src,
                 rs: Resampler::new(cap.as_ref().map_or(RATE, |c| c.rate)),
                 cap,
                 retry: t0 + Duration::from_secs(1),
-                session: session(self.models, &self.settings)?,
+                session: session(models, &self.settings)?,
                 got: 0,
                 partial: String::new(),
                 level: 0.0,
+                peak: 0.0,
                 wav: None,
             });
         }
@@ -277,8 +341,9 @@ impl<F: Fn(Out)> Core<F> {
     fn audio(&mut self, track: usize, pcm: &[f32]) {
         let Some(r) = &mut self.run else { return };
         let t = &mut r.tracks[track];
-        let rms = (pcm.iter().map(|x| x * x).sum::<f32>() / pcm.len().max(1) as f32).sqrt();
+        let rms = rms(pcm);
         t.level = rms.max(t.level * 0.85);
+        t.peak = t.peak.max(rms);
         let x = t.rs.push(pcm);
         // источник молчал и ничего не присылал: вернуть его на общую шкалу времени
         let due = (r.t0.elapsed().as_secs_f64() * RATE as f64) as u64;
@@ -328,13 +393,14 @@ impl<F: Fn(Out)> Core<F> {
                 let all: Vec<&str> = [&done, part(Source::Mic), part(Source::Pc)].into_iter().filter(|s| !s.is_empty()).collect();
                 let all = all.join(" ");
                 let skip = all.chars().count().saturating_sub(160);
+                live["silent"] = json!(r.t0.elapsed() > Duration::from_millis(1500) && r.tracks.iter().all(|t| t.src == Source::Mic && t.peak < SILENCE));
                 live["tail"] = json!(all.chars().skip(skip).collect::<String>());
             }
             (self.out)(Out::Live(live));
         }
         let stop = r.stop_at.is_some_and(|t| now >= t);
         for (i, src) in reopen {
-            if let Ok(c) = self.open(src, i) {
+            if let Ok(c) = self.open(src, i, self.run_no) {
                 let t = &mut self.run.as_mut().unwrap().tracks[i];
                 t.rs = Resampler::new(c.rate);
                 t.cap = Some(c);
@@ -385,14 +451,23 @@ impl<F: Fn(Out)> Core<F> {
                 }
             }
             DICTATING.store(false, Ordering::SeqCst);
-            (self.out)(Out::Dictated(text));
+            let silent = r.tracks.iter().all(|t| t.src == Source::Mic && t.peak < SILENCE);
+            (self.out)(Out::Dictated(text, silent));
         }
         (self.out)(Out::Phase("idle"));
+        // язык могли сменить во время созвона
+        if let Err(e) = self.prepare() {
+            (self.out)(Out::Notice(e));
+        }
     }
 }
 
+fn rms(pcm: &[f32]) -> f32 {
+    (pcm.iter().map(|x| x * x).sum::<f32>() / pcm.len().max(1) as f32).sqrt()
+}
+
 /// Распознать wav-файл: для проверки без микрофона.
-pub fn transcribe(path: &str, lang: &str) -> Result<String, String> {
+pub fn transcribe(path: &str, code: &str) -> Result<String, String> {
     let mut r = hound::WavReader::open(path).map_err(|e| e.to_string())?;
     let spec = r.spec();
     if spec.bits_per_sample != 16 {
@@ -400,8 +475,8 @@ pub fn transcribe(path: &str, lang: &str) -> Result<String, String> {
     }
     let x: Vec<f32> = r.samples::<i16>().map(|s| s.map(|v| v as f32 / 32_768.0)).collect::<Result<_, _>>().map_err(|e| e.to_string())?;
     let mono: Vec<f32> = x.chunks(spec.channels as usize).map(|c| c.iter().sum::<f32>() / c.len() as f32).collect();
-    let m = load_models()?;
-    let mut s = session(&m, &Settings { lang: lang.into(), ..Default::default() })?;
+    let m = load_models(lang::pack_of(code).ok_or("нет такого языка")?)?;
+    let mut s = session(&m, &Settings { lang: code.into(), ..Default::default() })?;
     let pcm = Resampler::new(spec.sample_rate).push(&mono);
     let mut words = Vec::new();
     let mut take = |ev: Vec<Event>| {

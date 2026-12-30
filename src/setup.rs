@@ -105,8 +105,45 @@ fn shortcuts() -> Vec<PathBuf> {
         .collect()
 }
 
+/// Убрать первую сборку этой же программы: она называлась «Говорун» и ловит ту же клавишу.
+fn remove_old_name() {
+    let Some(local) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) else { return };
+    let dir = local.join("Programs").join("Govorun");
+    let t0 = Instant::now();
+    // просим закрыться; пока программа жива, её файл не удалить
+    while dir.join("Govorun.exe").exists() && t0.elapsed() < Duration::from_secs(10) {
+        unsafe {
+            if let Ok(e) = OpenEventW(EVENT_MODIFY_STATE, false, w!("Local\\GovorunQuit")) {
+                let _ = SetEvent(e);
+                let _ = CloseHandle(e);
+            }
+        }
+        std::thread::sleep(Duration::from_millis(200));
+        let _ = std::fs::remove_file(dir.join("Govorun.exe"));
+    }
+    let _ = std::fs::remove_dir(&dir);
+    for p in shortcuts() {
+        let _ = std::fs::remove_file(p.with_file_name("Говорун.lnk"));
+    }
+    unsafe {
+        let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN, w!("Govorun"));
+        let _ = RegDeleteTreeW(HKEY_CURRENT_USER, w!("Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Govorun"));
+    }
+    // записи человека переносим, остальное там только служебное
+    let old = local.join("Govorun");
+    let to = crate::store::records_dir();
+    if old.join("records").is_dir() {
+        let _ = std::fs::create_dir_all(to.parent().unwrap());
+        if to.exists() || std::fs::rename(old.join("records"), &to).is_err() {
+            return;
+        }
+    }
+    let _ = std::fs::remove_dir_all(old);
+}
+
 pub fn install() -> Result<PathBuf, String> {
     close_running()?;
+    remove_old_name();
     let dir = install_dir();
     let exe = dir.join("SCRIBE.exe");
     let me = std::env::current_exe().map_err(|e| e.to_string())?;

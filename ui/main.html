@@ -1,146 +1,295 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><style>/*COMMON*/
-html,body{height:100%}
-body{display:grid;grid-template-columns:184px 1fr;overflow:hidden}
-#sky{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
-nav,main{z-index:1}
-nav{padding:20px 12px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:4px}
-nav b{font:400 23px/1.2 var(--serif);letter-spacing:.2em;padding:2px 12px 20px}
-nav button{border:0;background:none;text-align:left;padding:9px 12px}
-nav button:hover{background:var(--soft)}
-nav button[aria-selected=true]{background:var(--soft);color:var(--ink);box-shadow:inset 2px 0 var(--ink)}
-#phase{margin-top:auto;padding:0 12px;color:var(--dim);font-size:13px}
-main{overflow:auto;padding:28px 32px;position:relative}
-section{display:none;max-width:680px;min-height:100%;flex-direction:column;gap:16px}
-section.on{display:flex}
-h1{font:400 31px/1.2 var(--serif);margin:0;text-wrap:balance}
-p{margin:0;color:var(--dim)}
-kbd{font:600 14px "Segoe UI";color:var(--ink);background:var(--card);border:1px solid var(--line);border-bottom-width:3px;border-radius:3px;padding:2px 9px;white-space:nowrap}
-.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-#try{flex:1;min-height:160px}
-#time{font:600 20px "Segoe UI";font-variant-numeric:tabular-nums}
-.lv{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--dim)}
-.lv span{width:90px;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
-.lv i{display:block;height:100%;width:100%;background:var(--ink);transform:scaleX(0);transform-origin:left;transition:transform .09s}
-#log{flex:1;display:flex;flex-direction:column;gap:12px;user-select:text}
-.say{border-left:3px solid var(--line);padding-left:12px}
-.say.me{border-color:var(--ink)}
+html,body{height:100%;overflow:hidden;background:transparent;user-select:none}
+body{border-radius:32px;clip-path:inset(0 round 32px)}
+body:after{content:"";position:fixed;inset:0;border:1px solid #57575b;border-radius:32px;pointer-events:none;z-index:20}
+.edge{position:fixed;z-index:21}
+#sky{position:fixed;inset:0;width:100%;height:100%}
+p{margin:0}
+kbd{font:600 .82em "Segoe UI";background:#111113;border:1px solid #5a5a5e;border-radius:99px;padding:1px 14px;white-space:nowrap}
+.link{border:0;background:none;padding:7px 15px;color:var(--ink);text-shadow:0 1px 6px #000}
+.link:hover{background:#ffffff1c}
+#name{position:fixed;left:26px;top:24px;display:flex;flex-direction:column;align-items:center;gap:14px;pointer-events:none}
+#name b{writing-mode:vertical-rl;text-orientation:upright;font:400 25px/1 var(--serif);letter-spacing:.3em}
+#name i{font:600 17px/32px "Yu Mincho","Yu Gothic",serif;width:32px;text-align:center;background:var(--ink);color:#0b0b0c;border-radius:50%}
+#top{position:fixed;right:18px;top:16px;display:flex;gap:4px;align-items:center;z-index:8}
+#top .win{margin-left:4px}
+#stage{position:fixed;inset:0;pointer-events:none;text-align:center}
+#stage>*{pointer-events:auto}
+#blade{position:absolute;left:50%;top:31%;width:310px;height:110px;margin:-55px 0 0 -155px;border:0;background:none;padding:0;display:grid;place-items:center;transform:rotate(-14deg);transition:transform .5s cubic-bezier(.2,.8,.2,1)}
+#blade:hover:not(:disabled){transform:rotate(-14deg) scale(1.05)}
+#blade:disabled{opacity:.6}
+#blade svg{width:290px;height:40px;overflow:visible;filter:drop-shadow(0 3px 4px #0006)}
+#words{position:absolute;left:12%;right:12%;top:62%;bottom:92px;display:flex;flex-direction:column;align-items:center;gap:8px;text-shadow:0 1px 8px #000,0 0 2px #000}
+#cue{font:400 30px/1.25 var(--serif);margin:0;text-wrap:balance}
+#sub{color:#d0d0cc;max-width:560px;text-wrap:balance}
+#said{font:400 24px/1.35 var(--serif);max-width:720px;max-height:100%;overflow:auto;user-select:text;overflow-wrap:anywhere;text-wrap:pretty}
+#acts{display:flex;gap:8px}
+#facts{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);display:flex;gap:10px}
+#facts button{border:1px solid #4a4a4e;background:#0b0b0cd0;padding:8px 24px;text-align:left;max-width:230px;line-height:1.3}
+#facts button:hover{background:#242427}
+#facts small{display:block;white-space:nowrap;color:var(--dim);font-size:12px}
+#facts span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#call{position:fixed;right:18px;bottom:26px;font-size:13px;color:#c4c4c0}
+body.rec #facts,body.rec #top .link{opacity:.25;transition:opacity .4s}
+/* раздвижная дверь */
+.door{position:fixed;z-index:7;top:64px;right:16px;bottom:16px;width:min(590px,calc(100% - 32px));background:#0e0e10;border:1px solid #434347;border-radius:36px;overflow:hidden;box-shadow:0 24px 70px #000c;transform:translateX(106%);visibility:hidden;transition:transform .42s cubic-bezier(.3,.9,.3,1),visibility 0s .42s;display:flex;flex-direction:column}
+.door.on{transform:none;visibility:visible;transition:transform .42s cubic-bezier(.3,.9,.3,1)}
+.door header{display:flex;align-items:center;justify-content:space-between;padding:22px 24px 2px 32px}
+.door h1,.door h2,#guide h1{font:400 28px/1.2 var(--serif);margin:0}
+.door .in{overflow:auto;-webkit-mask-image:linear-gradient(#0000,#000 16px calc(100% - 22px),#0000);mask-image:linear-gradient(#0000,#000 16px calc(100% - 22px),#0000);padding:16px 20px 26px;flex:1;display:flex;flex-direction:column;gap:14px}
+.set{background:var(--card);border-radius:28px;padding:18px 22px 20px;display:grid;gap:12px}
+.set button:not(.main){background:var(--field)}
+#help ol,#recs>.in>p,#recs>.in>.row,#callp>.in>*{margin-inline:12px}
+.door h2{font-size:20px}
+.f{display:grid;grid-template-columns:170px 1fr;gap:4px 16px;align-items:center}
+.f small,.hint{color:var(--dim);font-size:13px;line-height:1.45}
+.f small{grid-column:2;padding:0 18px}
+.pick{text-align:left;width:100%}
+.set .pick.wait,.pick.wait{border-color:var(--ink);background:#303034}
+.chk{display:flex;gap:10px;align-items:flex-start}
+.chk input{appearance:none;width:42px;height:24px;margin:0;border-radius:99px;background:#39393d;flex:none;position:relative;cursor:pointer;transition:background .2s}
+.chk input:after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#a3a3a0;transition:transform .2s,background .2s}
+.chk input:checked{background:var(--ink)}.chk input:checked:after{transform:translateX(18px);background:#0b0b0c}
+.chk small{display:block;color:var(--dim);font-size:13px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.meter{height:10px;background:#2f2f33;border-radius:99px;overflow:hidden}
+.meter i{display:block;height:100%;background:var(--ink);transform:scaleX(0);transform-origin:left;transition:transform .08s linear}
+#langbox{display:flex;flex-direction:column;gap:10px;min-height:0;flex:1}
+body>#langbox{display:none}
+#llist{overflow:auto;flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;gap:4px;align-content:start;grid-auto-rows:max-content}
+#llist button{text-align:left;padding:7px 22px;background:none;border-color:transparent;position:relative;overflow:hidden}
+#llist button:hover{background:var(--soft)}
+#llist button[aria-pressed=true]{border-color:var(--ink);background:var(--soft)}
+#llist small{display:block;color:var(--dim);font-size:12.5px}
+#llist u{position:absolute;left:0;bottom:0;height:3px;width:100%;background:var(--ink);transform:scaleX(0);transform-origin:left}
+#guide{position:fixed;inset:0;z-index:6;background:#0b0b0c9c;display:none;place-items:center}
+#guide.on{display:grid;grid-template:100%/100%}
+#gbox{width:min(640px,calc(100% - 64px));height:min(560px,calc(100% - 48px));background:#0e0e10;border:1px solid #4a4a4e;border-radius:44px;box-shadow:0 30px 90px #000;padding:34px 38px 26px;display:flex;flex-direction:column;gap:14px}
+#gbox>section{display:none;flex:1;min-height:0;flex-direction:column;gap:14px}
+#gbox>section.on{display:flex;animation:in .4s}
+@keyframes in{from{opacity:0;transform:translateX(16px)}}
+#gbox footer{display:flex;align-items:center;gap:10px}
+#gstep{margin-right:auto;color:var(--dim);font-size:13px}
+.big{font:400 26px/1.3 var(--serif)}
+#gtext{flex:1;border:1px solid var(--line);background:#0b0b0c;border-radius:28px;padding:18px 24px;font:400 21px/1.4 var(--serif);overflow:auto}
+#gtext.dim{color:var(--dim)}
+.say{background:var(--card);border-radius:22px;padding:10px 18px 12px;user-select:text;max-width:86%;align-self:flex-start}
+.say.me{align-self:flex-end;background:#2c2c30}
 .say small{color:var(--dim);display:block;font-variant-numeric:tabular-nums}
 .say.soon{opacity:.6}
-label.f{display:grid;grid-template-columns:200px 1fr;gap:6px 16px;align-items:center}
-label.f small{grid-column:2;color:var(--dim)}
-label.c{display:flex;gap:10px;align-items:center}
-input[type=checkbox]{width:18px;height:18px;accent-color:var(--ink)}
-.rec-item{background:var(--card);border:1px solid var(--line);border-radius:3px;padding:12px 14px}
-.rec-item p{overflow-wrap:anywhere;white-space:pre-line;user-select:text}
-.rec-item .row{justify-content:space-between;margin-bottom:4px}
-#note{position:fixed;right:24px;bottom:20px;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:3px;max-width:420px;visibility:hidden}
-#note.on{visibility:visible}
+#log{display:flex;flex-direction:column;gap:12px}
+#time{font:400 24px var(--serif);font-variant-numeric:tabular-nums}
+.item{background:var(--card);border-radius:28px;padding:16px 22px 18px}
+.item p{overflow-wrap:anywhere;white-space:pre-line;user-select:text;margin:4px 0 8px}
+.item strong{font-weight:600}
+ol{margin:0;padding-left:22px;display:grid;gap:12px}
+#note{position:fixed;left:50%;top:18px;transform:translate(-50%,-80px);visibility:hidden;background:var(--ink);color:#0b0b0c;padding:10px 24px;border-radius:26px;max-width:520px;transition:transform .3s,visibility 0s .3s;z-index:9}
+#note.on{transform:translate(-50%,0);visibility:visible;transition:transform .3s}
+@media (max-width:860px){#call{bottom:78px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
-<canvas id="sky" aria-hidden="true"></canvas><nav role="tablist"><b>SCRIBE</b>
-<button role="tab" data-t="dict">Диктовка</button><button role="tab" data-t="callp">Созвон</button>
-<button role="tab" data-t="recs">Записи</button><button role="tab" data-t="sets">Настройки</button>
-<div id="phase" role="status"></div></nav>
-<main>
-<section id="dict"><h1>Говори, а я напечатаю</h1>
-<p>Поставь курсор туда, где нужен текст. Зажми <kbd class="hk"></kbd>, скажи фразу и отпусти.</p>
-<p>Коротко нажал: запись идёт, пока не нажмёшь ещё раз. <kbd>Esc</kbd> отменяет.</p>
-<textarea id="try" placeholder="Можно попробовать прямо здесь: щёлкни сюда и диктуй" aria-label="Поле для пробы"></textarea>
-<div class="row"><button id="dbtn" class="main">Начать диктовку</button></div></section>
-<section id="callp"><h1>Созвон</h1>
-<p>Микрофон подпишу «Я», звук компьютера: «Собеседник». Если говорят несколько человек сразу из компьютера, они все будут «Собеседник».</p>
-<div class="row"><button id="cbtn" class="main">Начать созвон</button><span id="time"></span>
-<div class="lv">Я <span><i id="lm"></i></span></div><div class="lv">Компьютер <span><i id="lp"></i></span></div></div>
-<div id="log" aria-live="off"></div>
-<div class="row" id="cact" hidden><button id="ccopy">Скопировать</button><button id="csave">Сохранить в записи</button></div></section>
-<section id="recs"><h1>Записи</h1><p id="rinfo"></p><div class="row"><button id="rdir">Открыть папку</button></div><div id="rlist" style="display:grid;gap:10px"></div></section>
-<section id="sets"><h1>Настройки</h1>
-<label class="f">Язык речи<select id="lang"><option value="ru">Русский<option value="en">Английский<option value="uk">Украинский</select></label>
-<label class="f">Клавиша диктовки<select id="hotkey"><option value="ctrl_win">Ctrl + Win<option value="right_ctrl">Правый Ctrl<option value="f8">F8<option value="f9">F9</select></label>
-<label class="f">Что слушать в диктовке<select id="source"><option value="mic">Микрофон<option value="pc">Звук компьютера<option value="both">Микрофон и компьютер</select></label>
-<label class="f">Микрофон<select id="mic"></select></label>
-<label class="f">Хранить записи<select id="keep"><option value="none">Нигде<option value="text">На компьютере: только текст<option value="audio">На компьютере: текст и звук</select><small>В интернет ничего не уходит.</small></label>
+<canvas id="sky" aria-hidden="true"></canvas>
+<div id="name"><b>SCRIBE</b><i aria-hidden="true">書</i></div>
+<nav id="top"><button class="link" data-door="recs">Записи</button><button class="link" data-door="sets">Настройки</button><button class="link" data-door="help">Как пользоваться</button><button class="win" id="wmin" aria-label="Свернуть"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1.5 6h9"/></svg></button><button class="win" id="wclose" aria-label="Спрятать к часам" title="Спрятать к часам"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1.5 1.5l9 9m0-9l-9 9"/></svg></button></nav>
+<main id="stage">
+<button id="blade" aria-label="Начать диктовку" title="Нажми, чтобы говорить"><svg id="k" aria-hidden="true"></svg></button>
+<div id="words"><h1 id="cue" role="status">Открываю…</h1><p id="sub"></p><div id="said" hidden></div><div id="acts" hidden><button id="copy">Скопировать</button><button id="clear">Убрать</button></div></div>
+</main>
+<div id="facts"><button data-go="lang"><small>Язык речи</small><span id="flang"></span></button><button data-go="mic"><small>Микрофон</small><span id="fmic"></span></button><button data-go="hotkey"><small>Клавиша</small><span class="hk"></span></button></div>
+<button id="call" class="link">Записать созвон</button>
+
+<aside class="door" id="sets" aria-label="Настройки"><header><h1>Настройки</h1><button data-close>Закрыть</button></header><div class="in">
+<div class="set"><h2>Речь</h2>
+<div class="f"><span>Язык</span><button class="pick" id="lang"></button><small>На каком языке ты говоришь. Программа понимает один язык за раз.</small></div>
+<label class="f">Свои слова<textarea id="words_" rows="2" spellcheck="false" placeholder="Богатырь, Unreal Engine, Саня"></textarea><small>Имена и названия через запятую. С ними программа реже ошибается.</small></label></div>
+<div class="set"><h2>Микрофон</h2>
+<label class="f">Какой слушать<select id="mic"></select><small class="micmsg">Скажи что-нибудь: полоска должна двигаться.</small></label>
+<div class="f"><span>Громкость</span><div class="meter"><i></i></div></div>
+<label class="f">Откуда брать речь<select id="source"><option value="mic">Из микрофона<option value="pc">Из звука компьютера<option value="both">Отовсюду сразу</select><small>«Из звука компьютера» печатает то, что говорят в видео или в звонке.</small></label></div>
+<div class="set"><h2>Клавиши</h2>
+<div class="f"><span>Диктовка</span><button class="pick" id="hotkey"></button><small>Щёлкни и нажми любую удобную клавишу или сочетание. Держишь: слушает. Отпустил: печатает.</small></div>
+<div class="f"><span>Запись созвона</span><div class="row"><button class="pick" id="call_key" style="flex:1;width:auto"></button><button id="nocall">Убрать</button></div><small>Нажал: запись пошла. Нажал ещё раз: закончилась.</small></div></div>
+<div class="set"><h2>Звук</h2>
 <label class="f">Звук катаны<select id="sound"><option value="1">Первый<option value="2">Второй<option value="off">Без звука</select></label>
-<label class="f">Свои слова<textarea id="words" rows="3" spellcheck="false" placeholder="Имена и названия через запятую"></textarea><small>Помогают расслышать редкие слова.</small></label>
-<label class="c"><input type="checkbox" id="auto">Запускать вместе с Windows</label>
-</section></main><div id="note" role="alert"></div>
-<script>
-const $=i=>document.getElementById(i),send=(c,v)=>window.ipc.postMessage(JSON.stringify({c,v}));
+<label class="chk"><input type="checkbox" id="mute"><span>Глушить компьютер, пока я говорю<small>Музыка и видео замолчат на время диктовки, потом звук вернётся.</small></span></label></div>
+<div class="set"><h2>Записи</h2>
+<label class="f">Что хранить<select id="keep"><option value="none">Ничего<option value="text">Только текст<option value="audio">Текст и звук</select><small>Хранится только на этом компьютере, в облако ничего не уходит.</small></label>
+<div class="f"><span>Папка</span><button class="pick" data-send="folder" id="folder" style="overflow-wrap:anywhere"></button></div></div>
+<div class="set"><h2>Причёсывать текст через Google</h2>
+<p class="hint">Уберёт «эээ», повторы и оговорки, поправит запятые. Нужны интернет и твой ключ Google. Когда включено, готовый текст уходит в Google. Голос не уходит никогда.</p>
+<label class="chk"><input type="checkbox" id="polish"><span>Причёсывать<small id="phint"></small></span></label>
+<div class="row"><input type="password" id="gkey" autocomplete="off" placeholder="Вставь ключ сюда" aria-label="Ключ Google" style="flex:1;width:auto"><button id="gsave">Сохранить и проверить</button></div>
+<div class="row"><button data-send="get_key">Где взять ключ</button><button id="gdel">Удалить ключ</button></div><p class="hint" id="gmsg" role="status"></p></div>
+<div class="set"><h2>Запуск</h2>
+<label class="chk"><input type="checkbox" id="auto"><span>Запускать вместе с Windows<small>Крестик прячет окно к часам, программа продолжает работать. Выйти совсем: правой кнопкой по значку, «Выйти».</small></span></label>
+<div class="row"><button id="again">Пройти знакомство заново</button></div></div>
+</div></aside>
+
+<aside class="door" id="langs" aria-label="Язык речи"><header><h1>Язык речи</h1><button data-close>Готово</button></header><div class="in" id="lslot" style="overflow:hidden"></div></aside>
+
+<aside class="door" id="recs" aria-label="Записи"><header><h1>Записи</h1><button data-close>Закрыть</button></header><div class="in"><p class="hint" id="rinfo"></p><div class="row"><button data-send="folder">Открыть папку</button></div><div id="rlist" style="display:grid;gap:14px"></div></div></aside>
+
+<aside class="door" id="help" aria-label="Как пользоваться"><header><h1>Как пользоваться</h1><button data-close>Закрыть</button></header><div class="in">
+<ol><li>Поставь курсор туда, где нужен текст: в чат, письмо, документ.</li>
+<li>Зажми <kbd class="hk"></kbd>. Внизу экрана выйдет катана: значит, тебя слушают.</li>
+<li>Скажи фразу и отпусти. Текст напечатается сам.</li></ol>
+<div class="set"><h2>Полезно знать</h2>
+<p>Нажал клавишу коротко: запись идёт сама, пока не нажмёшь ещё раз. Удобно для длинных мыслей.</p>
+<p><kbd>Esc</kbd> отменяет, ничего не напечатается.</p>
+<p>Курсор нигде не стоит? Появится окошко с текстом, его можно скопировать.</p>
+<p>Можно и без клавиши: нажми на катану в этом окне.</p></div>
+<div class="set"><h2>Созвон</h2><p>«Записать созвон» пишет и тебя, и собеседников. Твои слова подпишет «Я», звук компьютера «Собеседник». Лучше в наушниках: так голоса не смешаются.</p></div>
+<div class="set"><h2>Не печатает?</h2><p>Открой «Настройки» и посмотри на полоску громкости. Не двигается: выбери другой микрофон. Двигается: смени клавишу, её могла занять другая программа.</p></div>
+</div></aside>
+
+<aside class="door" id="callp" aria-label="Созвон"><header><h1>Созвон</h1><button data-close>Закрыть</button></header><div class="in" id="cscroll">
+<div class="row"><button id="cbtn" class="main"></button><span id="time"></span></div>
+<div class="f" style="grid-template-columns:110px 1fr"><span>Я</span><div class="meter" id="lm"><i></i></div><span>Собеседник</span><div class="meter" id="lp"><i></i></div></div>
+<p class="hint" id="cinfo">Пишу микрофон и звук компьютера сразу. Предупреди людей, что идёт запись.</p>
+<div id="log"></div><div class="row" id="cact" hidden><button data-send="copy_call">Скопировать</button><button id="csave" data-send="save_call">Сохранить в записи</button></div></div></aside>
+
+<div id="guide" role="dialog" aria-modal="true" aria-label="Знакомство"><div id="gbox">
+<section><h1>На каком языке говоришь?</h1><p class="hint">Русский и английский уже внутри. Остальные скачаются один раз, дальше работают без интернета.</p><div id="gslot" style="flex:1;min-height:0;display:flex"></div></section>
+<section><h1>Проверим микрофон</h1><p class="big">Скажи что-нибудь вслух.</p><div class="meter" style="height:14px"><i></i></div><p id="gmic" role="status" class="hint"></p><label>Не двигается? Выбери другой<select id="mic2" style="margin-top:6px"></select></label></section>
+<section><h1>Клавиша для диктовки</h1><p>Держишь её: программа слушает. Отпускаешь: печатает.</p><button class="pick big" id="hotkey2" style="padding:18px;text-align:center"></button><p class="hint">Удобно и так? Просто жми «Дальше». Хочешь другую: щёлкни по ней и нажми свою, например правый Ctrl или F8.</p></section>
+<section><h1>Попробуй</h1><p class="big">Зажми <kbd class="hk"></kbd>, скажи фразу и отпусти.</p><div id="gtext" class="dim" role="status">Здесь появятся твои слова.</div><p class="hint">Дальше это работает в любой программе: текст печатается там, где стоит курсор. Окно можно закрыть, SCRIBE останется у часов.</p></section>
+<footer><span id="gstep"></span><button id="gback">Назад</button><button id="gnext" class="main">Дальше</button></footer></div></div>
+<div id="langbox"><input type="search" id="lfind" placeholder="Найти язык" aria-label="Найти язык"><div id="llist"></div></div>
+<div id="note" role="alert"></div>
+<script>/*KATANA*/
+/*SCENE*/
+const $=i=>document.getElementById(i),all=(s,f)=>document.querySelectorAll(s).forEach(f),send=(c,v)=>window.ipc.postMessage(JSON.stringify({c,v}));
 const mk=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const mmss=s=>String(s/60|0).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
-const F=['lang','hotkey','source','mic','keep','sound','words'];
-let phase='loading',cfg={},soon={},noteT;
-function tab(t){document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id===t));
-  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===t));if(t==='recs')send('records')}
-document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>tab(b.dataset.t));tab('dict');
-function state(s){
-  const was=phase;phase=s.phase;cfg=s.settings;
-  $('phase').textContent={loading:'Загружаю модель…',idle:'Готов',dictation:'Слушаю…',call:'Идёт созвон',finishing:'Дописываю…'}[phase];
-  document.querySelectorAll('.hk').forEach(e=>e.textContent=s.hotkey);
-  F.forEach(f=>{if(document.activeElement!==$(f)||f!=='words')$(f).value=cfg[f]});
-  if($('mic').selectedIndex<0)$('mic').value='';
-  $('auto').checked=s.autostart;
-  const d=phase==='dictation',c=phase==='call';
-  $('dbtn').textContent=d?'Закончить':'Начать диктовку';$('dbtn').className=d?'rec':'main';$('dbtn').disabled=!d&&phase!=='idle';
-  $('cbtn').textContent=c?'Закончить созвон':'Начать созвон';$('cbtn').className=c?'rec':'main';$('cbtn').disabled=!c&&phase!=='idle';
-  if(!c){soon={};draw();$('lm').style.transform=$('lp').style.transform='scaleX(0)'}
-  if(c&&was!=='call')tab('callp');
-  $('csave').hidden=cfg.keep!=='none';
-  $('rinfo').textContent=cfg.keep==='none'?'Сейчас записи нигде не хранятся. Включить можно в настройках.':'Записи лежат только на этом компьютере.';
+const bar=(e,v)=>e.style.transform='scaleX('+Math.min(1,Math.sqrt(v)*2.4)+')';
+const sky=scene($('sky')),sword=katana($('k'),1.35);
+let phase='loading',cfg={},st={},soon={},rows=[],langs=[],mics=[],door='',step=-1,probing=false,noteT,want='',load={},text='';
+const save=o=>{cfg={...cfg,...o};send('settings',cfg)};
+const note=v=>{$('note').textContent=v;$('note').classList.add('on');clearTimeout(noteT);noteT=setTimeout(()=>$('note').classList.remove('on'),4500)};
+
+function open(id){door=id;all('.door',d=>d.classList.toggle('on',d.id===id));if(id==='recs')send('records');if(id==='langs'){$('lslot').append($('langbox'));lang();show()}probe()}
+function probe(){const p=(door==='sets'||step===1)&&phase!=='call';if(p!==probing){probing=p;send('probe',p)}}
+all('[data-door]',b=>b.onclick=()=>open(b.dataset.door));all('[data-close]',b=>b.onclick=()=>open(b.closest('.door').id==='langs'&&langs.back?'sets':''));
+all('[data-send]',b=>b.onclick=()=>send(b.dataset.send));
+all('[data-go]',b=>b.onclick=()=>{const g=b.dataset.go;if(g==='lang'){langs.back=0;return open('langs')}open('sets');$(g).scrollIntoView({block:'center'});$(g).focus()});
+onkeydown=e=>{if(e.key==='Escape'&&door&&!document.querySelector('.wait')&&phase!=='dictation')open('')};
+// Окно без рамки: тащим за фон, тянем за края
+onmousedown=e=>{if(e.button!==0)return;const s=e.target.dataset?.side;if(s)return send('resize',s);if(e.target===$('sky')&&door)return open('');if(['sky','guide','stage'].includes(e.target.id)||e.target.closest('#words')&&!e.target.closest('#said,button')||e.target.matches('header,header h1,#gbox,#gbox footer,#gbox h1'))send('drag')};
+for(const [s,c] of [['n','top:0;left:20px;right:20px;height:5px;cursor:ns-resize'],['s','bottom:0;left:20px;right:20px;height:5px;cursor:ns-resize'],['w','left:0;top:20px;bottom:20px;width:5px;cursor:ew-resize'],['e','right:0;top:20px;bottom:20px;width:5px;cursor:ew-resize'],['nw','top:0;left:0;width:20px;height:20px;cursor:nwse-resize'],['ne','top:0;right:0;width:14px;height:14px;cursor:nesw-resize'],['sw','bottom:0;left:0;width:20px;height:20px;cursor:nesw-resize'],['se','bottom:0;right:0;width:20px;height:20px;cursor:nwse-resize']]){const d=mk('div','edge');d.dataset.side=s;d.style.cssText=c;document.body.append(d)}
+$('wmin').onclick=()=>send('min');$('wclose').onclick=()=>send('close');
+
+// Язык
+function lang(){
+  const q=$('lfind').value.trim().toLowerCase();
+  $('llist').replaceChildren(...langs.filter(l=>!q||(l.ru+' '+l.own).toLowerCase().includes(q)).map(l=>{
+    const b=mk('button'),p=load[l.code];b.append(mk('span','',l.ru),mk('small','',p!=null?'Скачиваю, '+p+'%':l.have?l.own:l.own+' · скачать '+l.mb+' МБ'));
+    const u=mk('u');u.style.transform=`scaleX(${(p||0)/100})`;b.append(u);b.dataset.code=l.code;
+    b.setAttribute('aria-pressed',l.code===cfg.lang);b.disabled=Object.keys(load).length>0&&p==null;
+    b.onclick=()=>{if(p!=null)return;want=l.code;if(!l.have)load[l.code]=0;send('lang',l.code);lang()};return b}));
+  if(!$('llist').children.length)$('llist').append(mk('p','hint','Такого языка нет.'));
 }
-let rows=[];
+const show=()=>$('llist').querySelector('[aria-pressed=true]')?.scrollIntoView({block:'center'});
+$('lfind').oninput=lang;$('lang').onclick=()=>{langs.back=1;open('langs')};
+
+// Клавиши: щёлкнул и нажал нужную
+function capture(b,which){b.classList.add('wait');b.textContent='Нажми клавишу… (Esc: оставить)';send('capture',which);b.blur()}
+$('hotkey').onclick=()=>capture($('hotkey'),'dict');$('hotkey2').onclick=()=>capture($('hotkey2'),'dict');$('call_key').onclick=()=>capture($('call_key'),'call');$('nocall').onclick=()=>send('no_call_key');
+addEventListener('keydown',e=>{if(document.querySelector('.wait')){e.preventDefault();e.stopPropagation()}},true);
+addEventListener('mousedown',()=>{if(document.querySelector('.wait')){send('capture','');all('.wait',b=>b.classList.remove('wait'));paint()}},true);
+
+const F={words:'words_',mic:'mic',source:'source',sound:'sound',keep:'keep'};
+for(const f in F)$(F[f]).onchange=()=>save({[f]:$(F[f]).value});
+$('mic2').onchange=()=>save({mic:$('mic2').value});
+$('mute').onchange=()=>save({mute:$('mute').checked});
+$('polish').onchange=()=>{if($('polish').checked&&!st.hasKey){$('polish').checked=false;$('gkey').focus();$('gmsg').textContent='Сначала вставь свой ключ Google.';return}save({polish:$('polish').checked})};
+$('gsave').onclick=()=>{if(!$('gkey').value.trim())return $('gkey').focus();send('gemini_key',$('gkey').value);$('gkey').value='';$('gmsg').textContent='Проверяю ключ…'};
+$('gdel').onclick=()=>send('gemini_key','');
+$('auto').onchange=()=>send('autostart',$('auto').checked);
+$('blade').onclick=()=>send('dictate');$('cbtn').onclick=()=>send('call');
+$('call').onclick=()=>{open('callp');if(phase==='idle')send('call')};
+$('copy').onclick=()=>send('copy',text);$('clear').onclick=()=>{text='';paint()};
+
+// Знакомство
+function guide(n){step=n;$('guide').classList.toggle('on',n>=0);probe();if(n<0){save({ready:true});return paint()}
+  if(n===0){$('gslot').append($('langbox'));lang();show()}
+  document.querySelectorAll('#gbox>section').forEach((s,i)=>s.classList.toggle('on',i===n));
+  $('gstep').textContent='Шаг '+(n+1)+' из 4';$('gback').style.visibility=n?'visible':'hidden';$('gnext').textContent=n===3?'Готово':'Дальше'}
+$('gnext').onclick=()=>guide(step===3?-1:step+1);$('gback').onclick=()=>guide(step-1);$('again').onclick=()=>{open('');guide(0)};
+
+function paint(){
+  const d=phase==='dictation',c=phase==='call',idle=phase==='idle';
+  document.body.classList.toggle('rec',d);
+  $('cue').hidden=d||!!text;$('sub').hidden=!!text&&!d;$('said').hidden=!d&&!text;$('acts').hidden=d||!text;
+  if(!d){$('said').textContent=text}
+  const k=mk('kbd','',st.hotkey);
+  if(idle){$('cue').replaceChildren('Зажми ',k,' и говори');$('sub').textContent='Отпустишь, и слова напечатаются там, где стоит курсор. Или нажми на катану, тогда текст появится здесь.'}
+  else{$('cue').textContent={loading:'Открываю язык…',call:'Идёт запись созвона',finishing:'Дописываю…'}[phase]||'';$('sub').textContent=c?'Диктовка вернётся, когда закончишь созвон.':''}
+  if(d)$('sub').textContent=st.hotkey+' закончит, Esc отменит';
+  $('blade').disabled=!d&&!idle;$('blade').setAttribute('aria-label',d?'Закончить диктовку':'Начать диктовку');
+  $('call').textContent=c?'Идёт созвон':'Записать созвон';$('call').title=st.callKey?'Клавиша: '+st.callKey:'';
+  $('cbtn').textContent=c?'Закончить созвон':'Начать созвон';$('cbtn').disabled=!c&&!idle;
+  all('.hk',e=>e.textContent=st.hotkey);
+  if(!$('hotkey').matches('.wait'))$('hotkey').textContent=st.hotkey;if(!$('hotkey2').matches('.wait'))$('hotkey2').textContent=st.hotkey;
+  if(!$('call_key').matches('.wait'))$('call_key').textContent=st.callKey||'Не выбрана';$('nocall').hidden=!st.callKey;
+  const l=langs.find(l=>l.code===cfg.lang);$('lang').textContent=$('flang').textContent=l?l.ru:'';
+  const m=mics.find(m=>m.id===cfg.mic),b=mics.find(m=>m.main);$('fmic').textContent=(m||b||{name:'Не найден'}).name;
+  for(const f in F)if(document.activeElement!==$(F[f])||f!=='words')$(F[f]).value=cfg[f];$('mic2').value=cfg.mic;
+  if($('mic').selectedIndex<0)$('mic').value=$('mic2').value='';
+  $('mute').checked=cfg.mute;$('polish').checked=cfg.polish;$('auto').checked=st.autostart;$('folder').textContent=st.folder;
+  $('phint').textContent=st.hasKey?'Ключ сохранён на этом компьютере в зашифрованном виде.':'Ключа пока нет.';$('gdel').hidden=!st.hasKey;
+  $('csave').hidden=cfg.keep!=='none';$('rinfo').textContent=cfg.keep==='none'?'Сейчас ничего не хранится. Включить можно в настройках, раздел «Записи».':'Всё лежит только на этом компьютере.';
+}
+function state(s){
+  const was=phase;st=s;phase=s.phase;cfg=s.settings;
+  if(phase==='dictation'&&was!=='dictation'){text='';$('said').textContent='…';sword.draw();sky.burst()}
+  if(was==='dictation'&&phase!=='dictation'){sword.sheathe();sky.level(0)}
+  if(phase==='call'&&was!=='call'){open('callp')}
+  if(phase!=='call'&&was==='call'){soon={};draw();bar($('lm').firstChild,0);bar($('lp').firstChild,0);sky.level(0)}
+  probe();paint();lang();
+  if(!state.once){state.once=1;if(!cfg.ready)guide(0)}
+}
 function draw(){
-  const m=document.querySelector('main'),end=m.scrollHeight-m.scrollTop-m.clientHeight<80;
+  const m=$('cscroll'),end=m.scrollHeight-m.scrollTop-m.clientHeight<80;
   const say=(r,s)=>{const e=mk('div','say'+(r.me?' me':'')+(s?' soon':''));e.append(mk('small','',(s?'':mmss(r.at)+' · ')+r.who),mk('div','',r.text));return e};
   const live=[];if(soon.micText)live.push({me:true,who:'Я',text:soon.micText});if(soon.pcText)live.push({who:'Собеседник',text:soon.pcText});
   $('log').querySelectorAll('.soon').forEach(e=>e.remove());
   if($('log').rows!==rows){$('log').rows=rows;$('log').replaceChildren(...rows.map(r=>say(r)))}
-  $('log').append(...live.map(r=>say(r,1)));
-  $('cact').hidden=!rows.length;
+  $('log').append(...live.map(r=>say(r,1)));$('cact').hidden=!rows.length;$('cinfo').hidden=!!rows.length;
   if(end&&phase==='call')m.scrollTop=m.scrollHeight;
 }
 function records(l){
   $('rlist').replaceChildren(...l.map(r=>{
-    const e=mk('div','rec-item'),h=mk('div','row'),b=mk('div','row'),t=mk('p','',r.preview||'Без текста');
-    const [d,c]=r.id.split('_');
-    h.append(mk('strong','',(r.call?'Созвон':'Диктовка')+' · '+d.split('-').reverse().join('.')+' '+c.split('-').slice(0,2).join(':')+(r.audio?' · со звуком':'')),b);
-    const o=mk('button','','Весь текст'),x=mk('button','','Удалить');
-    o.onclick=()=>{e.id='r_'+r.id;send('read',r.id)};
+    const e=mk('div','item'),b=mk('div','row'),[d,c]=r.id.split('_');
+    const o=mk('button','','Весь текст'),x=mk('button','','Удалить');e.id='r_'+r.id;
+    o.onclick=()=>send('read',r.id);
     x.onclick=()=>{if(x.sure)send('delete',r.id);else{x.sure=1;x.textContent='Точно удалить?';setTimeout(()=>{x.sure=0;x.textContent='Удалить'},3000)}};
-    b.append(o,x);e.append(h,t);return e}));
-  if(!l.length)$('rlist').append(mk('p','','Пока пусто.'));
+    b.append(o,x);e.append(mk('strong','',(r.call?'Созвон':'Диктовка')+', '+d.split('-').reverse().join('.')+' '+c.split('-').slice(0,2).join(':')+(r.audio?', со звуком':'')),mk('p','',r.preview||'Без текста'),b);return e}));
+  if(!l.length)$('rlist').append(mk('p','hint','Пока пусто.'));
 }
 function recv(k,v){
   if(k==='state')state(v);
-  if(k==='mics')$('mic').replaceChildren(new Option('Основной в Windows',''),...v.map(m=>new Option(m.name,m.id)));
+  if(k==='seen'){sky.seen(v);if(!v&&probing){probing=false;send('probe',false)}else if(v)probe()}
+  if(k==='langs'){langs=Object.assign(v,{back:langs.back});lang();if(st.settings)paint()}
+  if(k==='lang'){if(v.pct!=null){load[v.code]=v.pct;const b=$('llist').querySelector(`[data-code="${v.code}"]`);if(b){b.querySelector('small').textContent='Скачиваю, '+v.pct+'%';b.querySelector('u').style.transform=`scaleX(${v.pct/100})`}}
+    else{delete load[v.code];lang();if(v.error)note(v.error)}}
+  if(k==='mics'){mics=v;const n=(v.find(m=>m.main)||{}).name;for(const e of [$('mic'),$('mic2')])e.replaceChildren(new Option('Основной в Windows'+(n?': '+n:''),''),...v.map(m=>new Option(m.name,m.id)))}
+  if(k==='level'){all('.set .meter i,#gbox .meter i',e=>bar(e,v.v));
+    if(v.v>.012)recv.heard=Date.now();const ok=Date.now()-(recv.heard||0)<4000,m=v.error||(ok?'Слышу тебя, всё хорошо.':'Пока тихо.');$('gmic').textContent=m;all('.micmsg',e=>e.textContent=v.error||(ok?'Слышу тебя.':'Скажи что-нибудь: полоска должна двигаться.'))}
+  if(k==='captured'){all('.wait',b=>b.classList.remove('wait'));paint();if(v.error)note(v.error)}
+  if(k==='key'){$('gmsg').textContent=v.text;if(v.ok)save({polish:true})}
   if(k==='call'){rows=v;soon={};draw()}
-  if(k==='live'&&phase==='call'){
-    $('time').textContent=mmss(v.secs);
-    const w=x=>'scaleX('+Math.min(1,Math.sqrt(x)*2.2)+')';$('lm').style.transform=w(v.mic);$('lp').style.transform=w(v.pc);
-    if(v.micText!==soon.micText||v.pcText!==soon.pcText){soon=v;draw()}
+  if(k==='live'){
+    if(phase==='call'){$('time').textContent=mmss(v.secs);bar($('lm').firstChild,v.mic);bar($('lp').firstChild,v.pc);sky.level(Math.min(1,Math.sqrt(Math.max(v.mic,v.pc))*2));if(v.micText!==soon.micText||v.pcText!==soon.pcText){soon=v;draw()}}
+    if(phase==='dictation'){const l=Math.max(v.mic,v.pc);sword.level(l);sky.level(Math.min(1,Math.sqrt(l)*2.4));const t=v.silent?'Не слышу микрофон. Проверь его в настройках':v.tail||'…';
+      if($('said').textContent!==t){$('said').textContent=t;if(step===3){$('gtext').textContent=t;$('gtext').classList.remove('dim')}}}
   }
+  if(k==='said'){
+    if(step===3){$('gtext').textContent=v.text||v.why;$('gtext').classList.toggle('dim',!v.text);return}
+    const a=document.activeElement;if(v.text&&v.own&&a&&['words_','gkey'].includes(a.id)&&a.id==='words_'){a.setRangeText(v.text,a.selectionStart,a.selectionEnd,'end');save({words:a.value});return}
+    text=v.text;paint();if(!v.text)note(v.why)}
   if(k==='records')records(v);
   if(k==='record'){const e=$('r_'+v.id);if(e){e.querySelector('p').textContent=v.text;const b=e.querySelector('button');b.textContent='Скопировать';b.onclick=()=>send('copy',v.text)}}
-  if(k==='notice'){$('note').textContent=v;$('note').classList.add('on');clearTimeout(noteT);noteT=setTimeout(()=>$('note').classList.remove('on'),4500)}
+  if(k==='notice')note(v);
 }
-F.forEach(f=>$(f).onchange=()=>{cfg={...cfg,[f]:$(f).value};send('settings',cfg)});
-$('auto').onchange=()=>send('autostart',$('auto').checked);
-$('dbtn').onclick=()=>send('dictate');$('cbtn').onclick=()=>send('call');
-$('ccopy').onclick=()=>send('copy_call');$('csave').onclick=()=>send('save_call');$('rdir').onclick=()=>send('folder');
-// Ветка сакуры и лепестки за окном настроек
-{const c=$('sky'),x=c.getContext('2d'),calm=matchMedia('(prefers-reduced-motion:reduce)').matches;let W,H,tree;
-const rnd=(s=>()=>(s=s*16807%2147483647)/2147483647)(29);
-const petal=(g,r)=>{g.beginPath();g.moveTo(0,r);g.bezierCurveTo(-r*1.1,r*.2,-r*.8,-r,-r*.15,-r*.9);g.lineTo(0,-r*.65);g.lineTo(r*.15,-r*.9);g.bezierCurveTo(r*.8,-r,r*1.1,r*.2,0,r);g.fill()};
-function paint(){const d=devicePixelRatio;W=innerWidth;H=innerHeight;c.width=W*d;c.height=H*d;x.setTransform(d,0,0,d,0,0);
-  tree=document.createElement('canvas');tree.width=420*d;tree.height=460*d;const g=tree.getContext('2d');g.scale(d,d);
-  const grow=(a,b,t,l,w)=>{if(w<.7)return;let e=a,f=b;g.strokeStyle='#3b3b3f';g.lineCap='round';
-    for(let i=0;i<6;i++){t+=(rnd()-.5)*.36;const n=e+Math.cos(t)*l/6,m=f+Math.sin(t)*l/6;g.lineWidth=w*(1-i*.07);g.beginPath();g.moveTo(e,f);g.lineTo(n,m);g.stroke();e=n;f=m;if(w<4.5&&rnd()<.3)bloom(e,f)}
-    grow(e,f,t+.2+rnd()*.35,l*.76,w*.66);grow(e,f,t-.3-rnd()*.4,l*.7,w*.58)};
-  const bloom=(a,b)=>{const r=4+rnd()*3.5,q=rnd()*6;for(let i=0;i<5;i++){g.save();g.translate(a,b);g.rotate(q+i*1.2566);g.translate(0,-r);g.fillStyle=`rgba(222,222,220,${.3+rnd()*.35})`;petal(g,r);g.restore()}};
-  grow(425,18,2.75,120,9)}
-const P=[...Array(16)].map(()=>({x:Math.random(),y:Math.random(),r:3+Math.random()*4,v:.012+Math.random()*.02,a:Math.random()*6}));
-function draw(t){x.clearRect(0,0,W,H);x.globalAlpha=.4;x.drawImage(tree,W-315,0,315,345);x.globalAlpha=1;
-  for(const p of P){const y=(p.y+t/1000*p.v)%1.1-.05,q=(p.x-t/1000*p.v*.6+10)%1.1-.05;x.save();x.translate(q*W+Math.sin(t/1400+p.a)*14,y*H);x.rotate(p.a+t/2300);x.scale(1,.45+.55*Math.abs(Math.sin(t/1700+p.a)));x.fillStyle='rgba(215,215,213,.3)';petal(x,p.r);x.restore()}}
-let last=0;const loop=t=>{if(t-last>32){last=t;draw(t)}if(!calm)requestAnimationFrame(loop)};
-paint();onresize=()=>{paint();draw(last)};requestAnimationFrame(loop)}
 send('ready');
 </script></html>

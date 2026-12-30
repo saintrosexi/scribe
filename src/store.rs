@@ -8,25 +8,35 @@ use std::path::PathBuf;
 #[derive(Clone, Serialize, Deserialize, PartialEq, Debug)]
 #[serde(default)]
 pub struct Settings {
-    pub lang: String,   // ru | en | uk
-    pub hotkey: String, // ctrl_win | right_ctrl | f8 | f9
+    pub lang: String,   // код языка из lang.rs
+    pub hotkey: String, // сочетание для диктовки, см. hotkey.rs
+    pub call_key: String, // сочетание для созвона, пусто = нет
     pub source: String, // mic | pc | both
     pub mic: String,    // id микрофона, пусто = основной
     pub keep: String,   // none | text | audio
     pub sound: String,  // 1 | 2 | off
     pub words: String,  // свои слова, через запятую или с новой строки
+    pub mute: bool,     // глушить звук компьютера, пока человек диктует
+    pub polish: bool,   // причёсывать текст через Google
+    pub ready: bool,    // знакомство пройдено
+    pub tray_told: bool, // уже сказали, что окно прячется к часам
 }
 
 impl Default for Settings {
     fn default() -> Self {
         Settings {
             lang: "ru".into(),
-            hotkey: "ctrl_win".into(),
+            hotkey: "ctrl+win".into(),
+            call_key: "ctrl+alt+vk52".into(),
             source: "mic".into(),
             mic: String::new(),
             keep: "none".into(),
             sound: "1".into(),
             words: String::new(),
+            mute: false,
+            polish: false,
+            ready: false,
+            tray_told: false,
         }
     }
 }

@@ -1,14 +1,15 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><style>/*COMMON*/
-html,body{height:100%}
-body{display:flex;flex-direction:column;gap:12px;padding:14px}
-textarea{flex:1}
-div{display:flex;gap:8px;justify-content:flex-end}
+html,body{height:100%;background:transparent;overflow:hidden}
+body{display:flex;flex-direction:column;gap:10px;padding:16px;background:#0e0e10;border:1px solid #4a4a4e;border-radius:36px;cursor:default}
+textarea{flex:1;border-radius:26px;font:19px/1.4 var(--serif)}
+div{display:flex;gap:8px;justify-content:space-between;align-items:center}
 </style><textarea id="t" aria-label="Распознанный текст" spellcheck="false"></textarea>
-<div><button id="x">Закрыть</button><button id="c" class="main">Скопировать</button></div>
+<div><button id="x" class="win" aria-label="Закрыть"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1.5 1.5l9 9m0-9l-9 9"/></svg></button><button id="c" class="main">Скопировать</button></div>
 <script>
 const $=i=>document.getElementById(i),send=(c,v)=>window.ipc.postMessage(JSON.stringify({c,v}));
 function recv(kind,v){if(kind==='text')$('t').value=v}
 $('c').onclick=()=>send('popup_copy',$('t').value);
 $('x').onclick=()=>send('popup_close');
+onmousedown=e=>{if(e.button===0&&!e.target.closest('button,textarea'))send('popup_drag')};
 onkeydown=e=>{if(e.key==='Escape')send('popup_close')};
 </script></html>
