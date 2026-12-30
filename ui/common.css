@@ -1,0 +1,12 @@
+:root{--bg:#0d0d0e;--card:#17171a;--ink:#ececea;--dim:#9a9a98;--line:#323236;--soft:#232327;--serif:"Sitka Heading","Sitka",Cambria,serif;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.5 "Segoe UI Variable Text","Segoe UI",sans-serif;color:var(--ink);background:var(--bg)}
+button,select,textarea{font:inherit;color:inherit}
+button{border:1px solid var(--line);background:var(--card);border-radius:3px;padding:7px 15px;cursor:pointer}
+button:hover{border-color:var(--dim)}
+button:disabled{opacity:.45;cursor:default}
+button.main{background:var(--ink);color:#0d0d0e;border-color:var(--ink);font-weight:600}
+button.rec{background:transparent;color:var(--ink);border-color:var(--ink);font-weight:600}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+textarea,select{border:1px solid var(--line);background:var(--card);border-radius:3px;padding:8px 10px;width:100%}
+textarea{resize:none}

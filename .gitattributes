@@ -1,0 +1,4 @@
+* text=auto
+*.gz binary
+*.rgba binary
+*.ico binary
