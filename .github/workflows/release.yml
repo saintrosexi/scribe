@@ -18,4 +18,5 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/SCRIBE-Setup.exe --title "SCRIBE ${GITHUB_REF_NAME#v}" --notes "Скачай SCRIBE-Setup.exe и запусти. Windows 10 и 11. Файл не подписан, поэтому Windows может показать предупреждение: «Подробнее», потом «Выполнить в любом случае»."
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/SCRIBE-Setup.exe --title "SCRIBE ${GITHUB_REF_NAME#v}" --notes "Скачай SCRIBE-Setup.exe и запусти. Windows 10 и 11. Файл не подписан, поэтому Windows может показать предупреждение: «Подробнее», потом «Выполнить в любом случае»."
