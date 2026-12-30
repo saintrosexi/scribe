@@ -1,5 +1,5 @@
 //! Установка, удаление, автозапуск. Файл SCRIBE-Setup.exe и есть сама программа.
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::*;
 use windows::Win32::System::Com::*;
@@ -13,7 +13,7 @@ const RUN: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
 const UNINSTALL: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Scribe");
 const NAME: PCWSTR = w!("Scribe");
 
-pub fn message(text: &str, flags: MESSAGEBOX_STYLE) -> MESSAGEBOX_RESULT {
+fn message(text: &str, flags: MESSAGEBOX_STYLE) -> MESSAGEBOX_RESULT {
     unsafe { MessageBoxW(None, &HSTRING::from(text), w!("SCRIBE"), flags | MB_SETFOREGROUND) }
 }
 
@@ -83,9 +83,16 @@ pub fn autostart() -> bool {
     unsafe { RegGetValueW(HKEY_CURRENT_USER, RUN, NAME, RRF_RT_REG_SZ, None, None, None).is_ok() }
 }
 
+pub fn installed() -> bool {
+    install_dir().join("SCRIBE.exe").exists()
+}
+
 pub fn set_autostart(on: bool) -> Result<(), String> {
+    autostart_of(&std::env::current_exe().map_err(|e| e.to_string())?, on)
+}
+
+fn autostart_of(exe: &Path, on: bool) -> Result<(), String> {
     if on {
-        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
         set_text(RUN, NAME, &format!("\"{}\" --background", exe.display())).map_err(|e| e.message())
     } else {
         let _ = unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN, NAME) };
@@ -141,7 +148,7 @@ fn remove_old_name() {
     let _ = std::fs::remove_dir_all(old);
 }
 
-pub fn install() -> Result<PathBuf, String> {
+pub fn install(auto: bool) -> Result<PathBuf, String> {
     close_running()?;
     remove_old_name();
     let dir = install_dir();
@@ -175,21 +182,16 @@ pub fn install() -> Result<PathBuf, String> {
         set_text(UNINSTALL, w!("UninstallString"), &format!("\"{}\" --uninstall", exe.display()))
     };
     make().map_err(|e| e.message())?;
+    autostart_of(&exe, auto)?;
     Ok(exe)
 }
 
-pub fn uninstall() {
-    if message("Удалить SCRIBE с компьютера?", MB_YESNO | MB_ICONQUESTION) != IDYES {
-        return;
-    }
-    if let Err(e) = close_running() {
-        message(&e, MB_ICONERROR);
-        return;
-    }
+/// Удалить программу. Сам файл уберёт `sweep`, когда окно закроется.
+pub fn uninstall(wipe: bool) -> Result<(), String> {
+    close_running()?;
     let data = crate::store::data_dir();
-    let wipe = data.exists() && message("Удалить и сохранённые записи с настройками?", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES;
-    if wipe {
-        let _ = std::fs::remove_dir_all(&data);
+    if wipe && data.exists() {
+        std::fs::remove_dir_all(&data).map_err(|e| format!("Не удалось удалить записи: {e}"))?;
     }
     let _ = set_autostart(false);
     for p in shortcuts() {
@@ -198,13 +200,49 @@ pub fn uninstall() {
     unsafe {
         let _ = RegDeleteTreeW(HKEY_CURRENT_USER, UNINSTALL);
     }
-    message("SCRIBE удалена.", MB_ICONINFORMATION);
-    // работающий exe нельзя удалить: это сделает cmd через пару секунд
+    Ok(())
+}
+
+/// Убрать за окном установки. Свою папку и работающий exe удалить нельзя, пока мы живы: это сделает cmd через пару секунд.
+pub fn sweep(tmp: &Path, program: bool) {
     use std::os::windows::process::CommandExt;
-    let exe = install_dir().join("SCRIBE.exe");
+    let mut line = format!("/c ping -n 4 127.0.0.1 >nul & rmdir /s /q \"{}\"", tmp.display());
+    if program {
+        let dir = install_dir();
+        line += &format!(" & del /q \"{}\" & rmdir \"{}\"", dir.join("SCRIBE.exe").display(), dir.display());
+    }
     let _ = std::process::Command::new("cmd")
-        .raw_arg(format!("/c ping -n 3 127.0.0.1 >nul & del /q \"{}\" & rmdir \"{}\"", exe.display(), install_dir().display()))
+        .raw_arg(line)
         .current_dir(std::env::temp_dir())
         .creation_flags(0x0800_0000) // без чёрного окна
         .spawn();
+}
+
+/// Пускает ли Windows обычные программы к микрофону. Своего вопроса для них у неё нет, только переключатели в настройках.
+pub fn mic_allowed() -> bool {
+    let deny = |root: HKEY, tail: &str| unsafe {
+        let key = format!("Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\microphone{tail}");
+        let mut b = [0u16; 32];
+        let mut n = size_of_val(&b) as u32;
+        RegGetValueW(root, &HSTRING::from(key), w!("Value"), RRF_RT_REG_SZ, None, Some(b.as_mut_ptr() as _), Some(&mut n)).is_ok()
+            && String::from_utf16_lossy(&b).trim_end_matches('\0') == "Deny"
+    };
+    !(deny(HKEY_LOCAL_MACHINE, "") || deny(HKEY_CURRENT_USER, "") || deny(HKEY_CURRENT_USER, "\\NonPackaged"))
+}
+
+fn open_url(url: PCWSTR) {
+    unsafe {
+        ShellExecuteW(None, w!("open"), url, None, None, SW_SHOWNORMAL);
+    }
+}
+
+pub fn open_mic_settings() {
+    open_url(w!("ms-settings:privacy-microphone"));
+}
+
+/// Без WebView2 своё окно не нарисовать, поэтому здесь единственное обычное окно Windows.
+pub fn no_webview(error: &str) {
+    if message(&format!("Не хватает компонента Windows «WebView2». Скачать его с сайта Microsoft? После установки запусти SCRIBE ещё раз.\n\n{error}"), MB_OKCANCEL | MB_ICONINFORMATION) == IDOK {
+        open_url(w!("https://go.microsoft.com/fwlink/p/?LinkId=2124703"));
+    }
 }

@@ -11,6 +11,7 @@ mod setup;
 mod sound;
 mod store;
 mod text;
+mod wizard;
 
 use crate::core::{DICTATING, Msg, Out};
 use hotkey::Hot;
@@ -58,7 +59,7 @@ fn main() {
     let me = std::env::current_exe().ok();
     let is_setup = me.as_ref().and_then(|p| p.file_stem()?.to_str().map(|s| s.to_lowercase().contains("setup"))).unwrap_or(false);
     match arg {
-        "--uninstall" => return setup::uninstall(),
+        "--uninstall" => return wizard::run(true),
         "--transcribe" => {
             let lang = args.get(2).map_or("ru", String::as_str);
             match core::transcribe(args.get(1).map_or("", String::as_str), lang) {
@@ -70,20 +71,7 @@ fn main() {
             }
             return;
         }
-        _ if is_setup => {
-            if setup::message("Установить SCRIBE?\n\nРусский и английский уже внутри, интернет для них не нужен.", MB_OKCANCEL | MB_ICONQUESTION) != IDOK {
-                return;
-            }
-            match setup::install() {
-                Ok(exe) => {
-                    let _ = std::process::Command::new(exe).spawn();
-                }
-                Err(e) => {
-                    setup::message(&e, MB_ICONERROR);
-                }
-            }
-            return;
-        }
+        _ if is_setup => return wizard::run(false),
         _ => {}
     }
     if let Some(single) = setup::Single::first() {
@@ -142,6 +130,11 @@ fn side(s: &str) -> Option<ResizeDirection> {
         "sw" => ResizeDirection::SouthWest,
         _ => return None,
     })
+}
+
+/// Собрать страницу: общий стиль, катана и фон вставляются в неё целиком.
+fn html(page: &str) -> String {
+    page.replace("/*COMMON*/", include_str!("../ui/common.css")).replace("/*KATANA*/", include_str!("../ui/katana.js")).replace("/*SCENE*/", include_str!("../ui/scene.js"))
 }
 
 fn tell(v: &WebView, kind: &str, data: Value) {
@@ -211,7 +204,7 @@ fn run(single: setup::Single, background: bool) {
         let r = WebViewBuilder::new_with_web_context(&mut ctx)
             .with_transparent(true)
             .with_focused(false)
-            .with_html(html.replace("/*COMMON*/", include_str!("../ui/common.css")).replace("/*KATANA*/", include_str!("../ui/katana.js")).replace("/*SCENE*/", include_str!("../ui/scene.js")))
+            .with_html(crate::html(html))
             .with_navigation_handler(|url| url.starts_with("about:") || url.starts_with("data:"))
             .with_ipc_handler(move |r| {
                 if let Ok(v) = serde_json::from_str(r.body()) {
@@ -220,7 +213,7 @@ fn run(single: setup::Single, background: bool) {
             })
             .build(w);
         r.unwrap_or_else(|e| {
-            setup::message(&format!("Не открылось окно. Нужен компонент Windows «WebView2 Runtime», обычно он уже есть.\n\n{e}"), MB_ICONERROR);
+            setup::no_webview(&e.to_string());
             std::process::exit(1)
         })
     };
