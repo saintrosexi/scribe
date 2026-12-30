@@ -6,6 +6,7 @@ mod http;
 mod insert;
 mod lang;
 mod mute;
+mod native;
 mod polish;
 mod setup;
 mod sound;
@@ -73,6 +74,9 @@ fn main() {
         }
         _ if is_setup => return wizard::run(false),
         _ => {}
+    }
+    if !native::webview() {
+        return;
     }
     if let Some(single) = setup::Single::first() {
         run(single, arg == "--background");
@@ -143,6 +147,8 @@ fn tell(v: &WebView, kind: &str, data: Value) {
 
 fn run(single: setup::Single, background: bool) {
     let event_loop = EventLoopBuilder::<User>::with_user_event().build();
+    // иначе tao читает клавиатуру напрямую, и в нашем окне не срабатывает перехват Caps Lock (hotkey.rs)
+    event_loop.set_device_event_filter(tao::event_loop::DeviceEventFilter::Always);
     let proxy = event_loop.create_proxy();
     let send = {
         let proxy = proxy.clone();
@@ -213,7 +219,7 @@ fn run(single: setup::Single, background: bool) {
             })
             .build(w);
         r.unwrap_or_else(|e| {
-            setup::no_webview(&e.to_string());
+            native::fail(&format!("Окно не открылось: {e}"));
             std::process::exit(1)
         })
     };
@@ -342,6 +348,7 @@ fn run(single: setup::Single, background: bool) {
                 }
                 Hot::Stop => dictate(false),
                 Hot::Cancel => go(Msg::Cancel),
+                Hot::Tap => {} // остаётся обычным щелчком, см. hotkey.rs
                 Hot::Call => go(if phase == "call" { Msg::StopCall } else { Msg::StartCall }),
                 Hot::Captured(which, got) => {
                     let mut error = None;
@@ -508,6 +515,15 @@ fn run(single: setup::Single, background: bool) {
                             };
                             send(User::Lang(code, done));
                         });
+                    }
+                    "lang_remove" => {
+                        // набор, на котором говорят сейчас, не трогаем
+                        if let Some(p) = lang::pack_of(s).filter(|p| lang::pack_of(&settings.lang) != Some(*p)) {
+                            if let Err(e) = lang::remove(p) {
+                                send(User::Notice(e));
+                            }
+                            tell(&main_view, "langs", lang::list());
+                        }
                     }
                     "gemini_key" => {
                         let done = polish::set_key(s);

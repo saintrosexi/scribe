@@ -5,11 +5,11 @@ body:after{content:"";position:fixed;inset:0;border:1px solid #57575b;border-rad
 #sky{position:fixed;inset:0;width:100%;height:100%}
 #x{position:fixed;right:18px;top:18px}
 #k{position:fixed;left:50%;top:31%;width:270px;height:38px;margin:-19px 0 0 -135px;overflow:visible;transform:rotate(-14deg);filter:drop-shadow(0 3px 4px #0006);pointer-events:none}
-main{position:fixed;left:0;right:0;top:51%;bottom:26px;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;pointer-events:none}
+main{position:fixed;left:0;right:0;top:51%;bottom:26px;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;pointer-events:none}
 main>*{pointer-events:auto}
 h1{font:400 32px/1.15 var(--serif);margin:0;text-shadow:0 1px 8px #000;pointer-events:none}
 #sub{margin:0;color:#dededa;max-width:540px;text-wrap:balance;text-shadow:0 1px 6px #000,0 0 2px #000;pointer-events:none}
-.r{display:flex;align-items:center;gap:14px;width:520px;min-height:54px;padding:8px 12px 8px 24px;text-align:left;background:#0e0e10e6;border:1px solid #4a4a4e;border-radius:99px}
+.r{display:flex;align-items:center;gap:14px;width:520px;min-height:52px;padding:6px 10px 6px 24px;text-align:left;background:#0e0e10e6;border:1px solid #4a4a4e;border-radius:99px}
 .r>span{flex:1;line-height:1.3}.r small{display:block;color:var(--dim);font-size:13px}
 .r input{appearance:none;width:46px;height:26px;margin:0 8px 0 0;border-radius:99px;background:#39393d;position:relative;cursor:pointer;flex:none;transition:background .2s}
 .r input:after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#a3a3a0;transition:transform .2s}
@@ -19,6 +19,7 @@ h1{font:400 32px/1.15 var(--serif);margin:0;text-shadow:0 1px 8px #000;pointer-e
 </style><canvas id="sky" aria-hidden="true"></canvas><svg id="k" aria-hidden="true"></svg>
 <button id="x" class="win" aria-label="Закрыть"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1.5 1.5l9 9m0-9l-9 9"/></svg></button>
 <main><h1 id="h" role="status"></h1><p id="sub"></p>
+<label class="r" id="lrow" hidden><span>Язык речи<small>Можно сменить потом</small></span><select id="lang" style="width:270px"></select></label>
 <div class="r" id="mic" hidden><span>Микрофон<small id="mt">Проверяю…</small></span><button id="allow" hidden>Разрешить</button></div>
 <label class="r" id="opt" hidden><span id="ot"></span><input type="checkbox" id="o"></label>
 <div id="acts"><button id="no" hidden>Оставить</button><button id="go" class="main"></button></div></main>
@@ -29,17 +30,18 @@ const sky=scene($('sky')),sword=katana($('k'),1.35);
 let mode='install',stage='ask',poll;
 const set=(h,s,b)=>{$('h').textContent=h;$('sub').textContent=s;$('go').textContent=b;$('go').hidden=!b};
 function ask(){stage='ask';const u=mode==='remove';
-  set(u?'Удалить SCRIBE?':'SCRIBE',u?'Программа и ярлыки исчезнут с компьютера.':'Говоришь, а текст пишется сам. Русский и английский уже внутри.',u?'Удалить':'Установить');
-  $('mic').hidden=u;$('opt').hidden=false;$('no').hidden=!u;$('x').hidden=false;
+  set(u?'Удалить SCRIBE?':'SCRIBE',u?'Программа и ярлыки исчезнут с компьютера.':'',u?'Удалить':'Установить');
+  $('mic').hidden=$('lrow').hidden=u;$('sub').hidden=!u;$('opt').hidden=false;$('no').hidden=!u;$('x').hidden=false;
   $('ot').innerHTML=u?'Удалить и записи с настройками<small>Вернуть их будет нельзя</small>':'Запускать вместе с Windows<small>Будет ждать у часов, клавиша работает сразу</small>';
   if(!u){send('check');clearInterval(poll);poll=setInterval(()=>send('check'),1500)}}
-function work(){stage='work';clearInterval(poll);set(mode==='remove'?'Удаляю…':'Устанавливаю…','Это несколько секунд.','');$('mic').hidden=$('opt').hidden=$('no').hidden=$('x').hidden=true;sword.draw();sky.burst();sky.level(.5)}
-$('go').onclick=()=>{if(stage==='ask'){send('go',$('o').checked);work()}else if(stage==='fail')ask();else send('finish')};
+function work(){stage='work';clearInterval(poll);set(mode==='remove'?'Удаляю…':'Устанавливаю…','Это несколько секунд.','');$('sub').hidden=false;$('lrow').hidden=$('mic').hidden=$('opt').hidden=$('no').hidden=$('x').hidden=true;sword.draw();sky.burst();sky.level(.5)}
+$('go').onclick=()=>{if(stage==='ask'){send('go',{on:$('o').checked,lang:$('lang').value});work()}else if(stage==='fail')ask();else send('finish')};
 $('no').onclick=$('x').onclick=()=>send('close');$('allow').onclick=()=>send('allow');
 onmousedown=e=>{if(e.button===0&&(e.target.id==='sky'||e.target===document.body))send('drag')};
 onkeydown=e=>{if(e.key==='Escape'&&stage!=='work')send('close')};
 function recv(k,v){
-  if(k==='mode'){mode=v.mode;$('o').checked=v.on;ask()}
+  if(k==='mode'){mode=v.mode;$('o').checked=v.on;$('lang').replaceChildren(...v.langs.map(l=>new Option(l.ru+(l.have?'':', скачать '+l.mb+' МБ'),l.code)));$('lang').value=v.lang;ask()}
+  if(k==='pct')$('sub').textContent=v<100?'Скачиваю язык: '+v+'%':'Язык скачан, ставлю программу.'
   if(k==='mic'){$('allow').hidden=v.allowed;$('mt').textContent=!v.allowed?'Запрещён в Windows. Включи доступ и для классических приложений':v.name?'Разрешён: '+v.name:'Разрешён, но не найден. Подключить можно и потом'}
   if(k==='done'){sword.sheathe();sky.level(0);if(v){stage='fail';set('Не получилось',v,'Попробовать снова');$('x').hidden=false}
     else{stage='done';if(mode==='remove')set('SCRIBE удалена','Поставить снова можно в любой момент.','Закрыть');else set('Готово','SCRIBE стоит на компьютере. Дальше коротко покажет, как пользоваться.','Открыть')}}

@@ -149,7 +149,15 @@ pub fn read(pack: &str) -> Result<Vec<u8>, String> {
 /// Список для окна.
 pub fn list() -> Value {
     let size = |p: &str| PACKS.iter().find(|x| x.0 == p).map_or(0, |x| x.1 / 1_000_000);
-    LANGS.iter().map(|&(code, ru, own, pack)| json!({ "code": code, "ru": ru, "own": own, "have": have(pack), "mb": size(pack) })).collect()
+    LANGS.iter().map(|&(code, ru, own, pack)| json!({ "code": code, "ru": ru, "own": own, "have": have(pack), "mb": size(pack), "pack": pack, "inside": pack == BUILT_IN })).collect()
+}
+
+/// Удалить скачанный набор. Русский с английским лежат внутри программы, их файла на диске нет.
+pub fn remove(pack: &str) -> Result<(), String> {
+    if !PACKS.iter().any(|p| p.0 == pack) {
+        return Err("Нет такого языка".into());
+    }
+    std::fs::remove_file(file(pack)).map_err(|e| format!("Язык не удалился: {e}"))
 }
 
 pub fn download(pack: &str, progress: impl FnMut(u64)) -> Result<(), String> {

@@ -13,10 +13,6 @@ const RUN: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
 const UNINSTALL: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Scribe");
 const NAME: PCWSTR = w!("Scribe");
 
-fn message(text: &str, flags: MESSAGEBOX_STYLE) -> MESSAGEBOX_RESULT {
-    unsafe { MessageBoxW(None, &HSTRING::from(text), w!("SCRIBE"), flags | MB_SETFOREGROUND) }
-}
-
 /// Один экземпляр на пользователя. События просят уже запущенный показаться или закрыться.
 pub struct Single {
     show: HANDLE,
@@ -191,7 +187,14 @@ pub fn uninstall(wipe: bool) -> Result<(), String> {
     close_running()?;
     let data = crate::store::data_dir();
     if wipe && data.exists() {
-        std::fs::remove_dir_all(&data).map_err(|e| format!("Не удалось удалить записи: {e}"))?;
+        // WebView2 отпускает свои файлы не сразу после закрытия окна
+        let t0 = Instant::now();
+        while let Err(e) = std::fs::remove_dir_all(&data) {
+            if t0.elapsed() > Duration::from_secs(12) {
+                return Err(format!("Не удалось удалить записи: {e}"));
+            }
+            std::thread::sleep(Duration::from_millis(300));
+        }
     }
     let _ = set_autostart(false);
     for p in shortcuts() {
@@ -230,19 +233,8 @@ pub fn mic_allowed() -> bool {
     !(deny(HKEY_LOCAL_MACHINE, "") || deny(HKEY_CURRENT_USER, "") || deny(HKEY_CURRENT_USER, "\\NonPackaged"))
 }
 
-fn open_url(url: PCWSTR) {
-    unsafe {
-        ShellExecuteW(None, w!("open"), url, None, None, SW_SHOWNORMAL);
-    }
-}
-
 pub fn open_mic_settings() {
-    open_url(w!("ms-settings:privacy-microphone"));
-}
-
-/// Без WebView2 своё окно не нарисовать, поэтому здесь единственное обычное окно Windows.
-pub fn no_webview(error: &str) {
-    if message(&format!("Не хватает компонента Windows «WebView2». Скачать его с сайта Microsoft? После установки запусти SCRIBE ещё раз.\n\n{error}"), MB_OKCANCEL | MB_ICONINFORMATION) == IDOK {
-        open_url(w!("https://go.microsoft.com/fwlink/p/?LinkId=2124703"));
+    unsafe {
+        ShellExecuteW(None, w!("open"), w!("ms-settings:privacy-microphone"), None, None, SW_SHOWNORMAL);
     }
 }

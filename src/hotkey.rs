@@ -1,13 +1,21 @@
-//! Горячие клавиши. Диктовка: держишь, говоришь, отпускаешь; короткое нажатие включает запись до следующего.
+//! Горячие клавиши. Диктовка: держишь, говоришь, отпускаешь; двойное нажатие включает запись до следующего.
 //! Созвон: нажал, запись пошла; нажал ещё раз, закончилась. Клавиши человек выбирает сам, просто нажав их.
 use crate::core::DICTATING;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU8, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
+use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
-use windows::Win32::UI::WindowsAndMessaging::{MSG, PM_REMOVE, PeekMessageW};
+use windows::Win32::UI::WindowsAndMessaging::{
+    CallNextHookEx, GetMessageW, KBDLLHOOKSTRUCT, MSG, PM_REMOVE, PeekMessageW, SetWindowsHookExW, WH_KEYBOARD_LL, WM_KEYUP, WM_SYSKEYUP,
+};
 
+/// Быстрее этого нажатие считается щелчком, и столько же ждём второго.
 const TAP: Duration = Duration::from_millis(350);
+/// Столько держат клавишу, прежде чем пойдёт запись: щелчок по Caps Lock её не будит.
+const HOLD: Duration = Duration::from_millis(150);
+const CAPS: u16 = 0x14;
+const OURS: usize = 0x5C41BE; // метка: это Caps Lock нажали мы сами
 const MASK: VIRTUAL_KEY = VIRTUAL_KEY(0xE8); // ничему не назначена
 
 /// Сочетания: диктовка и созвон. Числа: коды клавиш Windows.
@@ -15,6 +23,10 @@ static KEYS: Mutex<[Vec<u16>; 2]> = Mutex::new([Vec::new(), Vec::new()]);
 static VERSION: AtomicU32 = AtomicU32::new(0);
 /// 0: обычная работа, 1 и 2: ждём, какую клавишу нажмут для диктовки или созвона.
 static CAPTURE: AtomicU8 = AtomicU8::new(0);
+/// Caps Lock выбран для диктовки или созвона.
+static CAPS_OURS: AtomicBool = AtomicBool::new(false);
+/// Caps Lock сейчас внизу. Windows о нём не знает, поэтому помним сами.
+static CAPS_DOWN: AtomicBool = AtomicBool::new(false);
 
 const MODS: [(&str, &str, u16); 4] = [("ctrl", "Ctrl", 0x11), ("alt", "Alt", 0x12), ("shift", "Shift", 0x10), ("win", "Win", 0x5B)];
 
@@ -24,6 +36,8 @@ pub enum Hot {
     Stop,
     Cancel,
     Call,
+    /// Одиночный щелчок: диктовка его не берёт.
+    Tap,
     /// Для чего выбирали (dict | call) и что нажали; None: передумали.
     Captured(&'static str, Option<Result<String, String>>),
 }
@@ -39,7 +53,9 @@ fn parse(spec: &str) -> Vec<u16> {
 }
 
 pub fn set(dictation: &str, call: &str) {
-    *KEYS.lock().unwrap() = [parse(dictation), parse(call)];
+    let keys = [parse(dictation), parse(call)];
+    CAPS_OURS.store(keys.iter().any(|k| k[..] == [CAPS]), Ordering::SeqCst);
+    *KEYS.lock().unwrap() = keys;
     VERSION.fetch_add(1, Ordering::SeqCst);
 }
 
@@ -62,6 +78,7 @@ fn name(vk: u16) -> String {
         0x05 => "кнопка мыши 4".into(),
         0x06 => "кнопка мыши 5".into(),
         0x13 => "Pause".into(),
+        CAPS => "Caps Lock".into(),
         0x20 => "пробел".into(),
         0x30..=0x39 | 0x41..=0x5A => (vk as u8 as char).to_string(),
         0x70..=0x87 => format!("F{}", vk - 0x6F),
@@ -78,7 +95,7 @@ fn name(vk: u16) -> String {
 }
 
 pub fn down(vk: VIRTUAL_KEY) -> bool {
-    unsafe { GetAsyncKeyState(vk.0 as i32) < 0 }
+    (vk == VK_CAPITAL && CAPS_DOWN.load(Ordering::SeqCst)) || unsafe { GetAsyncKeyState(vk.0 as i32) < 0 }
 }
 
 /// Все коды, под которыми Windows видит эту клавишу: Ctrl нажимается сразу и как «Ctrl», и как «левый Ctrl».
@@ -125,7 +142,7 @@ fn spec_of(seen: &[u16]) -> Result<String, String> {
         return Err("Слишком много клавиш. Хватит Ctrl, Alt, Shift или Win и ещё одной".into());
     }
     let mods: Vec<&str> = MODS.iter().filter(|m| sided.iter().any(|k| twins(m.2).contains(k))).map(|m| m.0).collect();
-    let alone = |k: u16| matches!(k, 0x05 | 0x06 | 0x13 | 0x2D | 0x91 | 0x70..=0x87);
+    let alone = |k: u16| matches!(k, 0x05 | 0x06 | 0x13 | CAPS | 0x2D | 0x91 | 0x70..=0x87);
     match plain.first() {
         Some(&k) if mods.iter().all(|&m| m == "shift") && !alone(k) => Err("Этой клавишей печатают. Добавь к ней Ctrl, Alt или Win".into()),
         Some(&k) => Ok(mods.iter().map(|m| m.to_string()).chain([format!("vk{k:x}")]).collect::<Vec<_>>().join("+")),
@@ -136,21 +153,31 @@ fn spec_of(seen: &[u16]) -> Result<String, String> {
 #[derive(Clone, Copy, PartialEq)]
 enum State {
     Idle,
-    Held(Instant),
-    Latched,
-    WaitUp, // дождаться, пока клавишу отпустят
+    Press(Instant),        // нажали, но это может быть и просто щелчок
+    Held(Instant),         // держат, запись идёт
+    Tapped(Instant, bool), // щёлкнули, ждём второго щелчка; true: запись уже началась
+    Second,                // второй щелчок, клавиша ещё внизу
+    Latched,               // запись идёт сама
+    WaitUp,                // дождаться, пока клавишу отпустят
 }
 
 /// Один шаг: что с клавишей сейчас → что делать.
 fn step(st: State, held: bool, other: bool, esc: bool, active: bool, now: Instant) -> (State, Option<Hot>) {
     match st {
         State::Idle if held && active => (State::WaitUp, Some(Hot::Stop)), // начали кнопкой в окне
-        State::Idle if held && !other => (State::Held(now), Some(Hot::Start)),
+        State::Idle if held && !other => (State::Press(now), None),
         State::Idle if held => (State::WaitUp, None),
         State::Idle if esc && active => (State::Idle, Some(Hot::Cancel)),
+        State::Press(_) if other => (State::WaitUp, None),
+        State::Press(_) if !held => (State::Tapped(now, false), None),
+        State::Press(since) if now - since >= HOLD => (State::Held(since), Some(Hot::Start)),
         State::Held(_) if other => (State::WaitUp, Some(Hot::Cancel)),
-        State::Held(since) if !held && now - since < TAP => (State::Latched, None),
+        State::Held(_) if esc => (State::WaitUp, Some(Hot::Cancel)),
+        State::Held(since) if !held && now - since < TAP => (State::Tapped(now, true), None),
         State::Held(_) if !held => (State::Idle, Some(Hot::Stop)),
+        State::Tapped(_, on) if held && !other => (State::Second, (!on).then_some(Hot::Start)),
+        State::Tapped(at, on) if now - at >= TAP => (State::Idle, Some(if on { Hot::Cancel } else { Hot::Tap })),
+        State::Second if !held => (State::Latched, None),
         State::Latched if !active => (State::Idle, None),
         State::Latched if esc => (State::Idle, Some(Hot::Cancel)),
         State::Latched if held => (State::WaitUp, Some(Hot::Stop)),
@@ -159,11 +186,45 @@ fn step(st: State, held: bool, other: bool, esc: bool, active: bool, now: Instan
     }
 }
 
+/// Caps Lock забираем себе целиком: иначе каждая диктовка включала бы большие буквы.
+/// Все остальные клавиши проходят мимо, программа их не читает и не запоминает.
+extern "system" fn caps_hook(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    unsafe {
+        if code >= 0 {
+            let k = &*(lp.0 as *const KBDLLHOOKSTRUCT);
+            if k.vkCode == CAPS as u32 && k.dwExtraInfo != OURS {
+                let up = matches!(wp.0 as u32, WM_KEYUP | WM_SYSKEYUP);
+                // отпускание пропускаем вместе с нажатием, иначе клавиша «залипнет»
+                let take = if up { CAPS_DOWN.load(Ordering::SeqCst) } else { CAPS_OURS.load(Ordering::SeqCst) || CAPTURE.load(Ordering::SeqCst) != 0 };
+                if take {
+                    CAPS_DOWN.store(!up, Ordering::SeqCst);
+                    return LRESULT(1);
+                }
+            }
+        }
+        CallNextHookEx(None, code, wp, lp)
+    }
+}
+
+/// Обычный Caps Lock: одиночный щелчок по нему переключает большие буквы, как всегда.
+fn toggle_caps() {
+    let k = |up: bool| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT { wVk: VK_CAPITAL, wScan: 0x3A, dwFlags: if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) }, time: 0, dwExtraInfo: OURS },
+        },
+    };
+    unsafe { SendInput(&[k(false), k(true)], size_of::<INPUT>() as i32) };
+}
+
 /// Сочетания с обычной клавишей забираем себе, чтобы буква не напечаталась в чужом окне.
 fn claim(keys: &[Vec<u16>; 2]) {
     for (i, k) in keys.iter().enumerate() {
         let _ = unsafe { UnregisterHotKey(None, i as i32 + 1) };
         let Some(&main) = k.iter().find(|&&v| !is_mod(v) && v > 6) else { continue };
+        if k[..] == [CAPS] {
+            continue; // его ловит caps_hook
+        }
         let mut m = MOD_NOREPEAT;
         for (v, f) in [(0x10, MOD_SHIFT), (0x11, MOD_CONTROL), (0x12, MOD_ALT), (0x5B, MOD_WIN)] {
             if k.contains(&v) {
@@ -175,6 +236,12 @@ fn claim(keys: &[Vec<u16>; 2]) {
 }
 
 pub fn spawn(send: impl Fn(Hot) + Send + 'static) {
+    std::thread::spawn(|| unsafe {
+        if SetWindowsHookExW(WH_KEYBOARD_LL, Some(caps_hook), None, 0).is_ok() {
+            let mut m = MSG::default();
+            while GetMessageW(&mut m, None, 0, 0).as_bool() {}
+        }
+    });
     std::thread::spawn(move || {
         let (mut st, mut call_was, mut version) = (State::Idle, true, u32::MAX);
         let mut keys = [Vec::new(), Vec::new()];
@@ -225,14 +292,21 @@ pub fn spawn(send: impl Fn(Hot) + Send + 'static) {
             call_was = call;
             let other = on && keys[0].iter().all(|&k| is_mod(k)) && other_key(&keys[0]);
             let (next, act) = step(st, on, other, down(VK_ESCAPE), DICTATING.load(Ordering::SeqCst), Instant::now());
+            let fresh = next != st && on;
             st = next;
-            if let Some(a) = act {
-                if a == Hot::Start {
-                    DICTATING.store(true, Ordering::SeqCst);
-                }
+            if fresh || act.is_some() {
                 if keys[0].contains(&0x5B) || keys[0].contains(&0xA5) {
                     // иначе Windows откроет «Пуск» или меню окна, когда клавишу отпустят
                     crate::insert::send_keys(&[(MASK, false), (MASK, true)]);
+                }
+            }
+            if act == Some(Hot::Tap) {
+                if keys[0][..] == [CAPS] {
+                    toggle_caps();
+                }
+            } else if let Some(a) = act {
+                if a == Hot::Start {
+                    DICTATING.store(true, Ordering::SeqCst);
                 }
                 send(a);
             }
@@ -263,16 +337,22 @@ mod tests {
     fn hold_tap_cancel() {
         use Hot::*;
         let (up, dn) = (false, true);
-        assert_eq!(play(&[(0, dn, false, false), (900, dn, false, false), (2000, up, false, false)]), [Start, Stop]);
-        // короткое нажатие: запись идёт, пока не нажмут ещё раз
-        assert_eq!(play(&[(0, dn, false, false), (100, up, false, false), (5000, up, false, false)]), [Start]);
-        assert_eq!(
-            play(&[(0, dn, false, false), (100, up, false, false), (5000, dn, false, false), (5100, up, false, false), (5200, up, false, false)]),
-            [Start, Stop]
-        );
+        let k = |ms, held| (ms, held, false, false);
+        // держал и отпустил
+        assert_eq!(play(&[k(0, dn), k(160, dn), k(2000, up)]), [Start, Stop]);
+        // одиночный щелчок запись не включает
+        assert_eq!(play(&[k(0, dn), k(80, up), k(300, up), k(500, up), k(900, up)]), [Tap]);
+        // двойной: запись идёт сама, следующее нажатие её заканчивает
+        let twice = [k(0, dn), k(80, up), k(200, dn), k(280, up), k(5000, up)];
+        assert_eq!(play(&twice), [Start]);
+        assert_eq!(play(&[&twice[..], &[k(6000, dn), k(6100, up), k(6500, up)]].concat()), [Start, Stop]);
+        // двойной помедленнее: первый щелчок уже успел начать запись
+        assert_eq!(play(&[k(0, dn), k(170, dn), k(220, up), k(400, dn), k(500, up), k(5000, up)]), [Start]);
+        assert_eq!(play(&[k(0, dn), k(170, dn), k(220, up), k(600, up)]), [Start, Cancel]);
         // Ctrl+Win+стрелка и Esc
-        assert_eq!(play(&[(0, dn, false, false), (50, dn, true, false), (90, dn, false, false), (200, up, false, false)]), [Start, Cancel]);
-        assert_eq!(play(&[(0, dn, false, false), (100, up, false, false), (900, up, false, true)]), [Start, Cancel]);
+        assert_eq!(play(&[k(0, dn), (50, dn, true, false), k(90, dn), k(200, up)]), []);
+        assert_eq!(play(&[k(0, dn), k(160, dn), (300, dn, true, false), k(400, up)]), [Start, Cancel]);
+        assert_eq!(play(&[&twice[..], &[(5500, up, false, true)]].concat()), [Start, Cancel]);
     }
 
     #[test]
@@ -288,5 +368,7 @@ mod tests {
         assert_eq!(parse("ctrl+alt+vk52"), [0x11, 0x12, 0x52]);
         assert_eq!(label("ctrl+alt+vk52"), "Ctrl + Alt + R");
         assert_eq!(label("vk77"), "F8");
+        assert_eq!(spec_of(&[CAPS]).unwrap(), "vk14");
+        assert_eq!(label("vk14"), "Caps Lock");
     }
 }

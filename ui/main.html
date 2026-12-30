@@ -57,9 +57,12 @@ body.rec #facts,body.rec #top .link{opacity:.25;transition:opacity .4s}
 #langbox{display:flex;flex-direction:column;gap:10px;min-height:0;flex:1}
 body>#langbox{display:none}
 #llist{overflow:auto;flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;gap:4px;align-content:start;grid-auto-rows:max-content}
-#llist button{text-align:left;padding:7px 22px;background:none;border-color:transparent;position:relative;overflow:hidden}
-#llist button:hover{background:var(--soft)}
-#llist button[aria-pressed=true]{border-color:var(--ink);background:var(--soft)}
+#llist .l{position:relative}
+#llist .l>button:first-child{text-align:left;width:100%;padding:7px 22px;background:none;border-color:transparent;position:relative;overflow:hidden}
+#llist .del{position:absolute;right:9px;top:50%;transform:translateY(-50%);padding:4px 14px;font-size:13px;background:var(--field)}
+#llist .del:hover{border-color:var(--ink)}
+#llist .l>button:first-child:hover{background:var(--soft)}
+#llist .l>button[aria-pressed=true]{border-color:var(--ink);background:var(--soft)}
 #llist small{display:block;color:var(--dim);font-size:12.5px}
 #llist u{position:absolute;left:0;bottom:0;height:3px;width:100%;background:var(--ink);transform:scaleX(0);transform-origin:left}
 #guide{position:fixed;inset:0;z-index:6;background:#0b0b0c9c;display:none;place-items:center}
@@ -107,7 +110,7 @@ ol{margin:0;padding-left:22px;display:grid;gap:12px}
 <div class="f"><span>Громкость</span><div class="meter"><i></i></div></div>
 <label class="f">Откуда брать речь<select id="source"><option value="mic">Из микрофона<option value="pc">Из звука компьютера<option value="both">Отовсюду сразу</select><small>«Из звука компьютера» печатает то, что говорят в видео или в звонке.</small></label></div>
 <div class="set"><h2>Клавиши</h2>
-<div class="f"><span>Диктовка</span><button class="pick" id="hotkey"></button><small>Щёлкни и нажми любую удобную клавишу или сочетание. Держишь: слушает. Отпустил: печатает.</small></div>
+<div class="f"><span>Диктовка</span><button class="pick" id="hotkey"></button><small>Щёлкни и нажми любую удобную клавишу или сочетание. Держишь: слушает. Отпустил: печатает. Нажал дважды: слушает, пока не нажмёшь ещё раз.</small></div>
 <div class="f"><span>Запись созвона</span><div class="row"><button class="pick" id="call_key" style="flex:1;width:auto"></button><button id="nocall">Убрать</button></div><small>Нажал: запись пошла. Нажал ещё раз: закончилась.</small></div></div>
 <div class="set"><h2>Звук</h2>
 <label class="f">Звук катаны<select id="sound"><option value="1">Первый<option value="2">Второй<option value="off">Без звука</select></label>
@@ -134,7 +137,8 @@ ol{margin:0;padding-left:22px;display:grid;gap:12px}
 <li>Зажми <kbd class="hk"></kbd>. Внизу экрана выйдет катана: значит, тебя слушают.</li>
 <li>Скажи фразу и отпусти. Текст напечатается сам.</li></ol>
 <div class="set"><h2>Полезно знать</h2>
-<p>Нажал клавишу коротко: запись идёт сама, пока не нажмёшь ещё раз. Удобно для длинных мыслей.</p>
+<p>Нажми клавишу дважды: запись идёт сама, держать не надо. Нажмёшь ещё раз, и она закончится.</p>
+<p>Caps Lock работает и как раньше: один короткий щелчок включает большие буквы.</p>
 <p><kbd>Esc</kbd> отменяет, ничего не напечатается.</p>
 <p>Курсор нигде не стоит? Появится окошко с текстом, его можно скопировать.</p>
 <p>Можно и без клавиши: нажми на катану в этом окне.</p></div>
@@ -151,7 +155,7 @@ ol{margin:0;padding-left:22px;display:grid;gap:12px}
 <div id="guide" role="dialog" aria-modal="true" aria-label="Знакомство"><div id="gbox">
 <section><h1>На каком языке говоришь?</h1><p class="hint">Русский и английский уже внутри. Остальные скачаются один раз, дальше работают без интернета.</p><div id="gslot" style="flex:1;min-height:0;display:flex"></div></section>
 <section><h1>Проверим микрофон</h1><p class="big">Скажи что-нибудь вслух.</p><div class="meter" style="height:14px"><i></i></div><p id="gmic" role="status" class="hint"></p><label>Не двигается? Выбери другой<select id="mic2" style="margin-top:6px"></select></label></section>
-<section><h1>Клавиша для диктовки</h1><p>Держишь её: программа слушает. Отпускаешь: печатает.</p><button class="pick big" id="hotkey2" style="padding:18px;text-align:center"></button><p class="hint">Удобно и так? Просто жми «Дальше». Хочешь другую: щёлкни по ней и нажми свою, например правый Ctrl или F8.</p></section>
+<section><h1>Клавиша для диктовки</h1><p>Держишь её: программа слушает. Отпускаешь: печатает. Нажмёшь дважды: слушает сама, пока не нажмёшь ещё раз.</p><button class="pick big" id="hotkey2" style="padding:18px;text-align:center"></button><p class="hint">Удобно и так? Просто жми «Дальше». Хочешь другую: щёлкни по ней и нажми свою, например правый Ctrl или F8.</p></section>
 <section><h1>Попробуй</h1><p class="big">Зажми <kbd class="hk"></kbd>, скажи фразу и отпусти.</p><div id="gtext" class="dim" role="status">Здесь появятся твои слова.</div><p class="hint">Дальше это работает в любой программе: текст печатается там, где стоит курсор. Окно можно закрыть, SCRIBE останется у часов.</p></section>
 <footer><span id="gstep"></span><button id="gback">Назад</button><button id="gnext" class="main">Дальше</button></footer></div></div>
 <div id="langbox"><input type="search" id="lfind" placeholder="Найти язык" aria-label="Найти язык"><div id="llist"></div></div>
@@ -185,7 +189,11 @@ function lang(){
     const b=mk('button'),p=load[l.code];b.append(mk('span','',l.ru),mk('small','',p!=null?'Скачиваю, '+p+'%':l.have?l.own:l.own+' · скачать '+l.mb+' МБ'));
     const u=mk('u');u.style.transform=`scaleX(${(p||0)/100})`;b.append(u);b.dataset.code=l.code;
     b.setAttribute('aria-pressed',l.code===cfg.lang);b.disabled=Object.keys(load).length>0&&p==null;
-    b.onclick=()=>{if(p!=null)return;want=l.code;if(!l.have)load[l.code]=0;send('lang',l.code);lang()};return b}));
+    b.onclick=()=>{if(p!=null)return;want=l.code;if(!l.have)load[l.code]=0;send('lang',l.code);lang()};
+    const w=mk('div','l');w.append(b);
+    if(l.have&&!l.inside&&l.pack!==(langs.find(x=>x.code===cfg.lang)||{}).pack){const d=mk('button','del','Удалить');d.setAttribute('aria-label','Удалить язык: '+l.ru);
+      d.onclick=()=>{if(d.sure)return send('lang_remove',l.code);d.sure=1;d.textContent='Точно?';setTimeout(()=>{d.sure=0;d.textContent='Удалить'},3000)};w.append(d)}
+    return w}));
   if(!$('llist').children.length)$('llist').append(mk('p','hint','Такого языка нет.'));
 }
 const show=()=>$('llist').querySelector('[aria-pressed=true]')?.scrollIntoView({block:'center'});
@@ -222,7 +230,7 @@ function paint(){
   $('cue').hidden=d||!!text;$('sub').hidden=!!text&&!d;$('said').hidden=!d&&!text;$('acts').hidden=d||!text;
   if(!d){$('said').textContent=text}
   const k=mk('kbd','',st.hotkey);
-  if(idle){$('cue').replaceChildren('Зажми ',k,' и говори');$('sub').textContent='Отпустишь, и слова напечатаются там, где стоит курсор. Или нажми на катану, тогда текст появится здесь.'}
+  if(idle){$('cue').replaceChildren('Зажми ',k,' и говори');$('sub').textContent='Отпустишь, и слова напечатаются там, где стоит курсор. Не хочешь держать: нажми дважды, а потом ещё раз, чтобы закончить.'}
   else{$('cue').textContent={loading:'Открываю язык…',call:'Идёт запись созвона',finishing:'Дописываю…'}[phase]||'';$('sub').textContent=c?'Диктовка вернётся, когда закончишь созвон.':''}
   if(d)$('sub').textContent=st.hotkey+' закончит, Esc отменит';
   $('blade').disabled=!d&&!idle;$('blade').setAttribute('aria-label',d?'Закончить диктовку':'Начать диктовку');

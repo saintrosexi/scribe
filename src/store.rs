@@ -26,7 +26,7 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             lang: "ru".into(),
-            hotkey: "ctrl+win".into(),
+            hotkey: "vk14".into(),
             call_key: "ctrl+alt+vk52".into(),
             source: "mic".into(),
             mic: String::new(),

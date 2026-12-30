@@ -1,5 +1,5 @@
 //! Окно установки и удаления: рисуем сами, без серых окон Windows.
-use crate::{setup, tell};
+use crate::{lang, native, setup, store, tell};
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use tao::dpi::{LogicalSize, PhysicalPosition};
@@ -11,16 +11,19 @@ use wry::{WebContext, WebViewBuilder};
 
 enum Do {
     Page(Value),
-    Mic(Value),
+    Tell(&'static str, Value),
     Done(Result<Option<PathBuf>, String>),
 }
 
 pub fn run(remove: bool) {
+    if !native::webview() {
+        return;
+    }
     let event_loop = EventLoopBuilder::<Do>::with_user_event().build();
     let proxy = event_loop.create_proxy();
     let win = WindowBuilder::new()
         .with_title(if remove { "SCRIBE: удаление" } else { "SCRIBE: установка" })
-        .with_inner_size(LogicalSize::new(720.0, 600.0))
+        .with_inner_size(LogicalSize::new(720.0, if remove { 600.0 } else { 640.0 }))
         .with_resizable(false)
         .with_decorations(false)
         .with_undecorated_shadow(false)
@@ -49,7 +52,7 @@ pub fn run(remove: bool) {
         .build(&win);
     let view = match view {
         Ok(v) => v,
-        Err(e) => return setup::no_webview(&e.to_string()),
+        Err(e) => return native::fail(&format!("Окно не открылось: {e}")),
     };
     let mut busy = false;
     let mut exe: Option<PathBuf> = None;
@@ -63,7 +66,7 @@ pub fn run(remove: bool) {
                 "ready" => {
                     // при обновлении оставляем то, что человек уже выбрал
                     let on = !remove && (setup::autostart() || !setup::installed());
-                    tell(&view, "mode", json!({ "mode": if remove { "remove" } else { "install" }, "on": on }));
+                    tell(&view, "mode", json!({ "mode": if remove { "remove" } else { "install" }, "on": on, "lang": store::load().lang, "langs": lang::list() }));
                     win.set_visible(true);
                     win.set_focus();
                 }
@@ -72,16 +75,17 @@ pub fn run(remove: bool) {
                     std::thread::spawn(move || {
                         let (list, main) = crate::audio::mics();
                         let name = list.iter().find(|m| Some(&m.0) == main.as_ref()).or(list.first()).map(|m| m.1.clone());
-                        let _ = p.send_event(Do::Mic(json!({ "allowed": setup::mic_allowed(), "name": name })));
+                        let _ = p.send_event(Do::Tell("mic", json!({ "allowed": setup::mic_allowed(), "name": name })));
                     });
                 }
                 "allow" => setup::open_mic_settings(),
                 "go" if !busy => {
                     busy = true;
-                    let on = v["v"].as_bool().unwrap_or(false);
+                    let on = v["v"]["on"].as_bool().unwrap_or(false);
+                    let code = v["v"]["lang"].as_str().unwrap_or("ru").to_string();
                     let p = proxy.clone();
                     std::thread::spawn(move || {
-                        let r = if remove { setup::uninstall(on).map(|_| None) } else { setup::install(on).map(Some) };
+                        let r = if remove { setup::uninstall(on).map(|_| None) } else { install(on, &code, |pct| drop(p.send_event(Do::Tell("pct", json!(pct))))).map(Some) };
                         let _ = p.send_event(Do::Done(r));
                     });
                 }
@@ -97,7 +101,7 @@ pub fn run(remove: bool) {
                 "close" => quit = !busy,
                 _ => {}
             },
-            Event::UserEvent(Do::Mic(v)) => tell(&view, "mic", v),
+            Event::UserEvent(Do::Tell(kind, v)) => tell(&view, kind, v),
             Event::UserEvent(Do::Done(r)) => {
                 busy = false;
                 removed = remove && r.is_ok();
@@ -112,4 +116,19 @@ pub fn run(remove: bool) {
             *flow = ControlFlow::Exit;
         }
     });
+}
+
+/// Сначала язык: если он не скачается, на компьютере ничего не поменяется.
+fn install(auto: bool, code: &str, progress: impl FnMut(u64)) -> Result<PathBuf, String> {
+    let pack = lang::pack_of(code).ok_or("Нет такого языка")?;
+    if !lang::have(pack) {
+        lang::download(pack, progress).map_err(|e| format!("Язык не скачался. {e}. Русский и английский ставятся без интернета."))?;
+    }
+    let exe = setup::install(auto)?;
+    let mut s = store::load();
+    if s.lang != code {
+        s.lang = code.to_string();
+        store::save(&s).map_err(|e| format!("Настройки не сохранились: {e}"))?;
+    }
+    Ok(exe)
 }

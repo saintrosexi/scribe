@@ -4,7 +4,7 @@ Set-Location $PSScriptRoot
 cargo test
 if ($LASTEXITCODE) { throw 'Тесты не прошли' }
 # в готовом файле не должно быть путей этого компьютера
-$env:RUSTFLAGS = "--remap-path-prefix=$env:USERPROFILE=~ --remap-path-prefix=$PSScriptRoot=."
+$env:RUSTFLAGS = "-Ctarget-feature=+crt-static --remap-path-prefix=$env:USERPROFILE=~ --remap-path-prefix=$PSScriptRoot=."
 cargo build --release
 if ($LASTEXITCODE) { throw 'Сборка не удалась' }
 New-Item -ItemType Directory -Force dist | Out-Null
