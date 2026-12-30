@@ -274,6 +274,7 @@ fn run(single: setup::Single, background: bool) {
     let mut call_rows = json!([]);
     let mut call_text = String::new();
     let mut hide_pill: Option<Instant> = None;
+    let mut twice = false; // диктовку начали двойным нажатием: у неё свой звук
     let mut by_button = false; // диктовку начали кнопкой в окне: текст остаётся в окне
     if !background {
         show_main(&main_win);
@@ -342,7 +343,8 @@ fn run(single: setup::Single, background: bool) {
                 _ => go(Msg::Quit),
             },
             Event::UserEvent(User::Hot(h)) => match h {
-                Hot::Start => {
+                Hot::Start | Hot::StartTwice => {
+                    twice = h == Hot::StartTwice;
                     by_button = false;
                     dictate(true)
                 }
@@ -395,11 +397,12 @@ fn run(single: setup::Single, background: bool) {
                     phase = p;
                     let rec = matches!(p, "dictation" | "call");
                     if p == "dictation" {
-                        sound::play(&settings.sound, true);
+                        sound::play(&settings.sound, if twice { sound::Move::Twice } else { sound::Move::Draw });
                         // звук компьютера не глушим, если его и слушаем
                         if settings.mute && settings.source == "mic" {
-                            mute::on(Duration::from_millis(if settings.sound == "off" { 0 } else { 550 }));
+                            mute::on(Duration::from_millis(if settings.sound == "off" { 0 } else if twice { 800 } else { 550 }));
                         }
+                        twice = false;
                         hide_pill = None;
                         tell(&pill_view, "start", json!(hotkey::label(&settings.hotkey)));
                         place(&pill, target, false);
@@ -407,7 +410,7 @@ fn run(single: setup::Single, background: bool) {
                     } else if was == "dictation" {
                         mute::off();
                         // клинок уходит в ножны, потом плашка гаснет
-                        sound::play(&settings.sound, false);
+                        sound::play(&settings.sound, sound::Move::Sheath);
                         tell(&pill_view, "stop", json!(null));
                         hide_pill = Some(Instant::now() + Duration::from_millis(900));
                     }
@@ -550,7 +553,7 @@ fn run(single: setup::Single, background: bool) {
                     "settings" => {
                         if let Ok(new) = serde_json::from_value::<store::Settings>(v["v"].clone()) {
                             if new.sound != settings.sound {
-                                sound::play(&new.sound, true); // дать послушать
+                                sound::play(&new.sound, sound::Move::Draw); // дать послушать
                             }
                             settings = new;
                             apply(&settings);

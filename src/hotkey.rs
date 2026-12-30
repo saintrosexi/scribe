@@ -33,6 +33,8 @@ const MODS: [(&str, &str, u16); 4] = [("ctrl", "Ctrl", 0x11), ("alt", "Alt", 0x1
 #[derive(Clone, PartialEq, Debug)]
 pub enum Hot {
     Start,
+    /// Начали двойным нажатием: запись идёт сама.
+    StartTwice,
     Stop,
     Cancel,
     Call,
@@ -175,7 +177,7 @@ fn step(st: State, held: bool, other: bool, esc: bool, active: bool, now: Instan
         State::Held(_) if esc => (State::WaitUp, Some(Hot::Cancel)),
         State::Held(since) if !held && now - since < TAP => (State::Tapped(now, true), None),
         State::Held(_) if !held => (State::Idle, Some(Hot::Stop)),
-        State::Tapped(_, on) if held && !other => (State::Second, (!on).then_some(Hot::Start)),
+        State::Tapped(_, on) if held && !other => (State::Second, (!on).then_some(Hot::StartTwice)),
         State::Tapped(at, on) if now - at >= TAP => (State::Idle, Some(if on { Hot::Cancel } else { Hot::Tap })),
         State::Second if !held => (State::Latched, None),
         State::Latched if !active => (State::Idle, None),
@@ -305,7 +307,7 @@ pub fn spawn(send: impl Fn(Hot) + Send + 'static) {
                     toggle_caps();
                 }
             } else if let Some(a) = act {
-                if a == Hot::Start {
+                if matches!(a, Hot::Start | Hot::StartTwice) {
                     DICTATING.store(true, Ordering::SeqCst);
                 }
                 send(a);
@@ -326,7 +328,7 @@ mod tests {
             let (n, a) = step(st, held, other, esc, active, t0 + Duration::from_millis(ms));
             st = n;
             if let Some(a) = a {
-                active = a == Hot::Start;
+                active = matches!(a, Hot::Start | Hot::StartTwice);
                 acts.push(a);
             }
         }
@@ -344,15 +346,15 @@ mod tests {
         assert_eq!(play(&[k(0, dn), k(80, up), k(300, up), k(500, up), k(900, up)]), [Tap]);
         // двойной: запись идёт сама, следующее нажатие её заканчивает
         let twice = [k(0, dn), k(80, up), k(200, dn), k(280, up), k(5000, up)];
-        assert_eq!(play(&twice), [Start]);
-        assert_eq!(play(&[&twice[..], &[k(6000, dn), k(6100, up), k(6500, up)]].concat()), [Start, Stop]);
+        assert_eq!(play(&twice), [StartTwice]);
+        assert_eq!(play(&[&twice[..], &[k(6000, dn), k(6100, up), k(6500, up)]].concat()), [StartTwice, Stop]);
         // двойной помедленнее: первый щелчок уже успел начать запись
         assert_eq!(play(&[k(0, dn), k(170, dn), k(220, up), k(400, dn), k(500, up), k(5000, up)]), [Start]);
         assert_eq!(play(&[k(0, dn), k(170, dn), k(220, up), k(600, up)]), [Start, Cancel]);
         // Ctrl+Win+стрелка и Esc
         assert_eq!(play(&[k(0, dn), (50, dn, true, false), k(90, dn), k(200, up)]), []);
         assert_eq!(play(&[k(0, dn), k(160, dn), (300, dn, true, false), k(400, up)]), [Start, Cancel]);
-        assert_eq!(play(&[&twice[..], &[(5500, up, false, true)]].concat()), [Start, Cancel]);
+        assert_eq!(play(&[&twice[..], &[(5500, up, false, true)]].concat()), [StartTwice, Cancel]);
     }
 
     #[test]
