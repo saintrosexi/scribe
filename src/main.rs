@@ -466,6 +466,7 @@ fn run(single: setup::Single, background: bool) {
                         } else {
                             text
                         };
+                        let text = text::no_dot(&text).to_string();
                         send(User::Tell("said", json!({ "text": text, "own": own })));
                         if own {
                             return;

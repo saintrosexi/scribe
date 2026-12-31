@@ -71,6 +71,15 @@ pub fn plain(segs: &[Seg]) -> String {
     tidy(segs).iter().map(|s| s.text.as_str()).collect::<Vec<_>>().join(" ")
 }
 
+/// Диктовка вставляется без точки в самом конце. Точки внутри, «?», «!» и многоточие остаются.
+pub fn no_dot(s: &str) -> &str {
+    let s = s.trim_end();
+    match s.strip_suffix(['.', '。', '।']) {
+        Some(cut) if !cut.is_empty() && !cut.ends_with('.') => cut,
+        _ => s,
+    }
+}
+
 pub fn who(src: Source) -> &'static str {
     match src {
         Source::Mic => "Я",
@@ -113,6 +122,15 @@ mod tests {
     fn short_answer_is_not_echo() {
         let segs = [seg(Pc, 0.0, 1.0, "Да?"), seg(Mic, 1.4, 1.8, "Да.")];
         assert_eq!(dialog(&segs), "[00:00] Собеседник: Да?\n[00:01] Я: Да.\n");
+    }
+
+    #[test]
+    fn last_dot_is_dropped() {
+        assert_eq!(no_dot("Привет. Как дела."), "Привет. Как дела");
+        assert_eq!(no_dot("Придёшь? "), "Придёшь?");
+        assert_eq!(no_dot("Ура!"), "Ура!");
+        assert_eq!(no_dot("Ну не знаю..."), "Ну не знаю...");
+        assert_eq!(no_dot("你好。"), "你好");
     }
 
     #[test]
